@@ -1,50 +1,45 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { z } from 'zod';
 import {
-  abandonJob, acceptJobRisk, approveJob, checkpointRevision, isCurrent, loadJob, rejectJob, resumeJob, stopJob, targetOf,
-  type ActionOutcome, type ActionTarget, type JobActionDeps, type StopProcessDeps,
+  isCurrent, loadJob, targetOf, type ActionTarget, type JobActionDeps, type StopProcessDeps,
 } from '../core/job-actions.js';
-import { RUN_NONCE, waitForLockFile } from '../core/lock.js';
 import { readRegularFile } from '../core/atomic.js';
 import type { KitName } from '../kits/index.js';
 import { openFolder, runPreview, stopPreview, type PreviewDeps } from '../preview/sandbox.js';
 import { PlanSchema } from '../stages/plan.js';
 import { budgetSettings, loadAntonConfig } from '../core/anton-config.js';
-import { stageGroup, usd } from '../core/budget.js';
-import { NoJobs } from '../core/job.js';
+import { usd } from '../core/budget.js';
 import { loadSecrets } from '../core/secrets.js';
 import { antonHome } from '../core/paths.js';
 import { listProjects } from '../core/registry.js';
-import { STAGES } from '../core/state.js';
-import { decideProposal, readProposals, proposalRevision } from '../lessons/proposals.js';
+import { } from '../core/state.js';
+import { readProposals, proposalRevision } from '../lessons/proposals.js';
+import { readSlackFile, type SlackConfig, type SlackRole } from './config.js';
+import { entryFor } from './operations/index.js';
 import {
-  appIdSchema, teamIdSchema, userIdSchema, readSlackFile, slackDirectory, SLACK_ROLES, writeSlackFile, type SlackConfig, type SlackRole,
-} from './config.js';
+  CONFIRM_STALE, EXPIRED, clean, currentJob, previewSecrets, result, safePreviewText,
+} from './operations/support.js';
 import { jobId as jobIdSchema, projectId as projectIdSchema } from './events.js';
 import { sanitizeSlackText } from './inbound.js';
 import type { SpecRoundDeps } from '../core/spec-continuation.js';
-import {
-  CARD_KINDS, KEY, attachCardMessage, cardSchema, cardToken, operationSchema, pidAlive, positive, registerActionCard, storeSchema,
+import { KEY, attachCardMessage, cardSchema, cardToken, operationSchema, pidAlive, registerActionCard, storeSchema,
   targetSchema, ts, withStore,
-  type ActionRecord, type CardBinding, type CardKind, type ConfirmationPayload, type Store, type ActionResultStatus,
-} from './card-store.js';
+  type ActionRecord, type CardBinding, type CardKind, type ConfirmationPayload, type Store, type ActionResultStatus } from './card-store.js';
 // The store moved to card-store.ts and the limits to limits.ts; these keep the names importable from here.
 export { CARD_KINDS, attachCardMessage, registerActionCard } from './card-store.js';
 export type { ActionResultStatus, CardBinding, CardKind, NewCard } from './card-store.js';
 export { ANSWER_LIMIT, DESCRIPTION_LIMIT, NOTES_LIMIT, REASON_LIMIT } from './limits.js';
 import { ANSWER_LIMIT, DESCRIPTION_LIMIT, NOTES_LIMIT, REASON_LIMIT } from './limits.js';
 import { cardModal, renderConfirmReview, renderReview, type ModalKind, type ModalView } from './views.js';
-import { applySettingsChange, readSettingsHistory, SettingsConflict, type SettingEdit } from '../core/settings-history.js';
 import { settingsHistoryText, spendAnswer, type SettingOperation } from './settings-intents.js';
 import { claimIntentThreadReply, completeIntentThreadClarification, registerIntentThread, updateIntentThreadProject } from './intent-threads.js';
 import type { classifyIntent, IntentProjectFact, IntentUnavailableReason } from './intent-router.js';
 import type { Intent, IntentResolution } from './intents.js';
-import { answerQuestion, scrub, statusLines, type ChatDeps } from './chat.js';
-import { readSpecContinuation, specContinuationDigest, specStatus } from '../core/spec-continuation.js';
+import { answerQuestion, statusLines, type ChatDeps } from './chat.js';
+import { readSpecContinuation, specStatus } from '../core/spec-continuation.js';
 import { channelForProject, jobForThread, projectForChannel } from './outbox.js';
 import { resolveIntent } from './intents.js';
-import { parseThreadAnswers, retrySlackSpec, reviseSlackSpec, startSlackJob, submitSpecAnswers } from './spec-session.js';
+import { parseThreadAnswers } from './spec-session.js';
 
 /*
  * The Slack side of the shared job actions. Every input is a typed, allowlisted operation. Mutations need
@@ -139,10 +134,7 @@ export type ModalDecision =
   | { kind: 'direct' }
   | { kind: 'denied' | 'refused'; result: ActionResult };
 
-const result = (status: ActionResultStatus, ...lines: string[]): ActionResult => ({ status, lines });
 const DENIED = result('denied', 'Only the Anton owner can do that here.');
-const CONFIRM_STALE = result('stale', 'This is out of date. Nothing was changed. Ask again.');
-const EXPIRED = result('stale', 'That confirmation expired. Ask again.');
 const USED = result('stale', 'That card was already used. Nothing was changed.');
 
 function authorized(a: SlackAction, config: SlackConfig): boolean {
@@ -339,14 +331,7 @@ function readConfirmation(a: CardAction, cards: Store['cards'], now: number): Bo
   return { card, primary: ref.primary, expiresAt: main.expiresAt, button: ref.button, payload: main.payload };
 }
 
-function confirmationEdit(op: ConfirmationPayload['operation']): { kind: ModalKind; initial?: string; label?: string } | undefined {
-  switch (op.kind) {
-    case 'reject':
-    case 'spec-revise': return { kind: op.kind, initial: op.notes };
-    case 'accept-risk': return { kind: op.kind, initial: op.reason };
-    case 'resume': return { kind: op.kind, initial: op.budget?.toString(), label: 'Change budget' };
-  }
-}
+const confirmationEdit = (op: ConfirmationPayload['operation']) => entryFor(op).edit?.prompt(op);
 
 async function dispatchConfirmation(a: CardAction, cards: Store['cards'], deps: DispatchDeps, home: string): Promise<ActionResult> {
   const now = deps.intentNow ?? Date.now;
@@ -362,21 +347,11 @@ async function dispatchConfirmation(a: CardAction, cards: Store['cards'], deps: 
   const op = payload.operation;
   if (button === 'edit') {
     if (!a.input) return result('refused', 'Open the edit form first.');
-    if (op.kind === 'resume') {
-      const budget = a.input.budgetUsd;
-      if (budget !== undefined && !positive.safeParse(budget).success) return result('refused', 'The budget must be a positive number of USD.');
-      if (budget !== undefined) {
-        const job = await currentJob(op.target.project);
-        if (!job || budget <= job.state.spentUsd) return result('refused', 'The new budget must exceed the amount already spent.');
-      }
-      updated = { ...payload, operation: { ...op, budget } };
-    } else if (op.kind === 'reject' || op.kind === 'spec-revise' || op.kind === 'accept-risk') {
-      const secrets = await previewSecrets(deps, op.target.project);
-      const notes = safePreviewText(op.kind === 'accept-risk' ? a.input.reason : a.input.notes, secrets,
-        op.kind === 'accept-risk' ? REASON_LIMIT : NOTES_LIMIT);
-      if (!notes) return result('refused', 'Add the requested text.');
-      updated = { ...payload, operation: op.kind === 'accept-risk' ? { ...op, reason: notes } : { ...op, notes } };
-    } else return DENIED;
+    const edit = entryFor(op).edit;
+    if (!edit) return DENIED;
+    const next = await edit.apply(op, a.input, { deps, home });
+    if ('status' in next) return next;
+    updated = { ...payload, operation: next as ConfirmationPayload['operation'] };
   } else if (button === 'accept-as-is') {
     if (a.input || op.kind !== 'resume') return DENIED;
     updated = { ...payload, operation: { ...op, acceptAsIs: true } };
@@ -393,76 +368,22 @@ async function dispatchConfirmation(a: CardAction, cards: Store['cards'], deps: 
   return postConfirmation(a, updated, deps, home);
 }
 
-async function currentJob(project: string) {
-  try {
-    return await loadJob(project, { allowBench: true });
-  } catch (e) {
-    if (e instanceof NoJobs) return undefined;
-    throw e;
-  }
-}
-
-async function specTurnDigest(project: string, jobId: string, home: string): Promise<string | undefined> {
-  const turn = await readSpecContinuation(project, jobId, home);
-  return turn && specContinuationDigest(turn);
-}
-
-async function confirmationCurrent(payload: ConfirmationPayload, deps: DispatchDeps, home: string): Promise<boolean> {
-  const op = payload.operation;
-  if (op.kind === 'setting' || op.kind === 'undo-setting') return op.expectedHash === (await readSettingsHistory(home)).hash;
-  const target = 'target' in op ? op.target : payload.startTarget;
-  if (target && !await isCurrent(target, deps.jobs.listTags)) return false;
-  if (op.kind === 'start') {
-    if (op.mode === 'change' && !target && await currentJob(op.project)) return false;
-    return payload.startBudget !== undefined;
-  }
-  if (op.kind === 'spec-answer' || op.kind === 'spec-retry') {
-    return !!payload.specTurn && payload.specTurn === await specTurnDigest(op.target.project, op.target.jobId, home);
-  }
-  return true;
-}
+const confirmationCurrent = (payload: ConfirmationPayload, deps: DispatchDeps, home: string) =>
+  entryFor(payload.operation).current(payload.operation, payload, { deps, home });
 
 async function runConfirmed(confirmation: { payload: ConfirmationPayload; expiresAt: number }, deps: DispatchDeps, home: string): Promise<ActionResult> {
   const { payload, expiresAt } = confirmation;
   const { operation: op } = payload;
   const now = deps.intentNow ?? Date.now;
   if (now() >= expiresAt) return EXPIRED;
-  if (deps.spec && op.kind === 'start') {
-    if (payload.startBudget === undefined) return CONFIRM_STALE;
-    return startSlackJob(op, deps.spec, { budgetUsd: payload.startBudget, target: payload.startTarget, expiresAt, now });
-  }
-  if (deps.spec && (op.kind === 'spec-answer' || op.kind === 'spec-retry')) {
-    if (!payload.specTurn) return CONFIRM_STALE;
-    const specDeps = { ...deps.spec, now };
-    const claim = { digest: payload.specTurn, expiresAt };
-    return op.kind === 'spec-retry'
-      ? retrySlackSpec(op.target, specDeps, claim)
-      : submitSpecAnswers({ ...op.target, round: op.round }, op.answers, specDeps, claim);
-  }
+  const direct = await entryFor(op).runConfirmed?.(op, { payload, expiresAt, now }, { deps, home });
+  if (direct) return direct;
   if (!await confirmationCurrent(payload, deps, home).catch(() => false)) return CONFIRM_STALE;
   if (now() >= expiresAt) return EXPIRED;
   return run(op, deps, home);
 }
 
-async function previewSecrets(deps: DispatchDeps, project?: string): Promise<Record<string, string>> {
-  return {
-    ...(process.env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY } : {}),
-    ...deps.intentSecrets,
-    ...(project ? await loadSecrets(project) : {}),
-  };
-}
-
-function safePreviewText(value: unknown, secrets: Record<string, string>, limit: number): string {
-  return sanitizeSlackText(scrub(typeof value === 'string' ? value : '', secrets), limit);
-}
-
 const CONFIRM_MS = 30 * 60_000;
-const CONFIRM_LABELS = {
-  approve: 'Approve', reject: 'Reject the delivery and request changes for', 'spec-revise': 'Request spec changes for',
-  'spec-answer': 'Submit spec answers for', 'spec-retry': 'Retry the interrupted PM turn for',
-  resume: 'Resume', stop: 'Stop the runner and pause', abandon: 'Permanently abandon', 'accept-risk': 'Accept a risk for',
-};
-
 async function postConfirmation(
   a: MessageAction | CardAction, payload: ConfirmationPayload, deps: DispatchDeps, home: string, fallback?: string, onPosted?: () => Promise<void>,
 ): Promise<ActionResult> {
@@ -474,50 +395,9 @@ async function postConfirmation(
   const job = target && await currentJob(target.project);
   const left = job ? Math.max(0, job.state.budgetUsd - job.state.spentUsd) : 0;
   const spending = `Future work uses the current budget (${usd(left)} left).`;
-  let description: string;
-  let effects: string;
-  let notes: string | undefined;
-  let offerAccept = false;
-  let needsBudget = false;
-  if (op.kind === 'setting' || op.kind === 'undo-setting') {
-    description = op.summary;
-    effects = op.effects;
-  } else if (op.kind === 'start') {
-    description = op.mode === 'new' ? 'Start a new project.' : `Start a change for ${op.project}${target ? ` after job ${target.jobId}` : ''}.`;
-    effects = `The PM starts the spec with a ${usd(payload.startBudget!)} job budget.`;
-    notes = op.description;
-  } else {
-    const checkpoint = op.target.stage === 'awaiting_spec_approval' ? 'spec review'
-      : op.target.stage === 'awaiting_final_review' ? 'final review' : op.target.stage;
-    const revision = op.target.revision?.startsWith('delivered-') ? `, ${op.target.revision}` : '';
-    const verb = op.kind === 'approve' ? `Approve the ${checkpoint} for` : CONFIRM_LABELS[op.kind];
-    description = `${verb} ${op.target.project} (job ${op.target.jobId}, ${checkpoint}${revision}).`;
-    effects = spending;
-    switch (op.kind) {
-      case 'approve':
-        effects = op.target.stage === 'awaiting_spec_approval' ? `Start planning. ${spending}` : 'Accept the final delivery and run the Retrospective. The Retrospective can spend from the remaining job budget and may be skipped if funds are insufficient.';
-        break;
-      case 'reject': effects = `Send the delivery back for rework. ${spending}`; notes = op.notes; break;
-      case 'spec-revise': effects = `Ask the PM to revise the spec. ${spending}`; notes = op.notes; break;
-      case 'spec-answer': notes = op.answers.map((answer, i) => `${i + 1}. ${answer}`).join('\n'); break;
-      case 'resume':
-        if (!job) return CONFIRM_STALE;
-        if (op.budget !== undefined && op.budget <= job.state.spentUsd) return result('refused', 'The new budget must exceed the amount already spent.');
-        offerAccept = !op.acceptAsIs && job.state.stage === 'paused' && (job.state.pausedFrom === 'build' || job.state.pausedFrom === 'verify');
-        needsBudget = job.state.stage === 'paused' && op.budget === undefined && !op.acceptAsIs
-          && (job.state.pauseReason === 'budget_cap'
-            || (job.state.pauseReason === 'allowance' && !!stageGroup(job.state.pausedFrom ?? '')));
-        effects = needsBudget ? 'Choose a new total budget to resume.' : op.budget === undefined ? spending : `Set the total job budget to ${usd(op.budget)} (${usd(op.budget - job.state.spentUsd)} left).`;
-        if (op.acceptAsIs) effects = [
-          'Deliver the current work as-is for review without more build or verification spend.',
-          op.budget === undefined ? '' : effects,
-        ].filter(Boolean).join(' ');
-        break;
-      case 'stop': effects = 'Stop the active runner. The job budget stays the same.'; break;
-      case 'abandon': effects = 'End this job permanently and run the Retrospective. The Retrospective can spend from the remaining job budget and may be skipped if funds are insufficient.'; break;
-      case 'accept-risk': effects = `Record acceptance of ${op.findingId}. Recording the decision has no model cost.`; notes = op.reason; break;
-    }
-  }
+  const described = entryFor(op).describe(op, { deps, home, payload, target, job: job || undefined, spending });
+  if ('status' in described) return described;
+  const { description, effects, notes, offerAccept = false, needsBudget = false } = described;
 
   const { channelId } = a.source;
   const { threadTs } = payload;
@@ -869,13 +749,7 @@ async function ownerIntentRoute(a: MessageAction, deps: DispatchDeps, home: stri
   if (operation.kind === 'lesson') return result('refused', 'Open the lesson card to decide.');
   const project = 'target' in operation ? operation.target.project : 'project' in operation ? operation.project : undefined;
   const opSecrets = await previewSecrets(deps, project);
-  switch (operation.kind) {
-    case 'start': operation.description = safePreviewText(operation.description, opSecrets, DESCRIPTION_LIMIT); break;
-    case 'reject':
-    case 'spec-revise': operation.notes = safePreviewText(operation.notes, opSecrets, NOTES_LIMIT); break;
-    case 'accept-risk': operation.reason = safePreviewText(operation.reason, opSecrets, REASON_LIMIT); break;
-    case 'spec-answer': operation.answers = operation.answers.map((answer) => safePreviewText(answer, opSecrets, ANSWER_LIMIT)); break;
-  }
+  entryFor(operation).scrub?.(operation, (value, limit) => safePreviewText(value, opSecrets, limit));
   const parsed = operationSchema.safeParse(operation);
   if (!parsed.success) return send('Some action details could not be verified. Ask again.');
   const payload: ConfirmationPayload = { operation: parsed.data, startTarget, threadTs: binding.threadTs };
@@ -990,23 +864,11 @@ async function questionRoute(a: Extract<SlackAction, { via: 'message' }>, deps: 
 
 /** Whether the job (or proposal) still looks exactly as it did when the op was bound: the earlier attempt did not land. */
 async function stillPending(op: Exclude<Operation, { kind: 'status' }>, deps: DispatchDeps, home: string): Promise<boolean> {
+  const entry = entryFor(op);
   try {
-    if (op.kind === 'lesson') {
-      const p = (await readProposals(home)).find((x) => x.id === op.proposal.id);
-      return p !== undefined && proposalRevision(p) === op.proposal.revision;
-    }
-    if (op.kind === 'accept-risk') return true; // recording a risk is idempotent
-    // A setting change is guarded by the config hash: if it landed, the retry is refused as stale; if not, it is safe.
-    if (op.kind === 'setting' || op.kind === 'undo-setting') return true;
-    // A paid PM turn whose outcome is unknown is never repeated automatically.
-    if (op.kind === 'start' || op.kind === 'spec-retry') return false;
-    if (op.kind === 'spec-answer') {
-      const c = await readSpecContinuation(op.target.project, op.target.jobId, home);
-      return c !== undefined && specStatus(c) === 'awaiting' && c.round === op.round;
-    }
-    return await isCurrent(op.target, deps.jobs.listTags);
+    return await entry.pending(op, { deps, home });
   } catch {
-    return op.kind !== 'start' && op.kind !== 'spec-retry' && op.kind !== 'spec-answer' && op.kind !== 'spec-revise';
+    return entry.ifUnknown;
   }
 }
 
@@ -1079,55 +941,7 @@ async function claimAndRun(
   return final;
 }
 
-const clean = (line: string) => sanitizeSlackText(line, 1000);
 
 
-async function run(op: Exclude<Operation, { kind: 'status' }>, deps: DispatchDeps, home: string): Promise<ActionResult> {
-  if (op.kind === 'start' || op.kind === 'spec-answer' || op.kind === 'spec-revise' || op.kind === 'spec-retry') {
-    if (!deps.spec) return result('unsupported', 'Spec sessions run in anton serve.');
-    switch (op.kind) {
-      case 'start': return startSlackJob(op, deps.spec);
-      case 'spec-answer': return submitSpecAnswers({ ...op.target, round: op.round }, op.answers, deps.spec);
-      case 'spec-revise': return reviseSlackSpec(op.target, op.notes, deps.spec, deps.jobs.listTags);
-      case 'spec-retry': return retrySlackSpec(op.target, deps.spec);
-    }
-  }
-  if (op.kind === 'lesson') {
-    const r = await decideProposal({
-      proposalId: op.proposal.id, decision: op.decision, revision: op.proposal.revision, ...(op.text ? { text: op.text } : {}),
-    }, home);
-    switch (r.status) {
-      case 'accepted': return result('done', `Added ${r.id} to ${r.file}.md`);
-      case 'duplicate': return result('done', `Already saved: ${r.id}`);
-      case 'rejected': return result('done', 'Proposal rejected.');
-      case 'plugin': return result('done', `To add it, run on the Mac: anton plugins add ${clean(r.plugin)}`);
-      case 'stale': return result('stale', 'That proposal changed or was already decided.');
-      case 'failed': return result('refused', `Not added: ${clean(r.message)}`);
-    }
-  }
-  if (op.kind === 'setting' || op.kind === 'undo-setting') {
-    try {
-      const entry = await applySettingsChange(op.kind === 'undo-setting'
-        ? { expectedHash: op.expectedHash, undoId: op.undoId }
-        : { expectedHash: op.expectedHash, intent: op.intent, edits: op.edits as SettingEdit[] }, home);
-      if (!entry) return result('done', 'Nothing needed changing.');
-      const undo = op.kind === 'undo-setting' ? ' Say "undo that" to put it back.' : ' Say "undo that" to revert it.';
-      return result('done', `${op.summary} Done. It applies from the next run.${undo}`);
-    } catch (e) {
-      if (e instanceof SettingsConflict) return result('stale', 'The settings changed since this card was shown. Nothing was changed. Ask again.');
-      throw e;
-    }
-  }
-  const lines: string[] = [];
-  const d: JobActionDeps = { ...deps.jobs, out: (l) => lines.push(clean(l)), err: (l) => lines.push(clean(l)) };
-  let outcome: ActionOutcome;
-  switch (op.kind) {
-    case 'approve': outcome = await approveJob(op.target, d); break;
-    case 'reject': outcome = await rejectJob(op.target, op.notes, d); break;
-    case 'resume': outcome = await resumeJob(op.target, { budget: op.budget, acceptAsIs: op.acceptAsIs }, d); break;
-    case 'stop': outcome = await stopJob(op.target, { ...d, kill: deps.jobs.kill, sleep: deps.jobs.sleep }); break;
-    case 'abandon': outcome = await abandonJob(op.target, d); break;
-    case 'accept-risk': outcome = await acceptJobRisk(op.target, op.findingId, op.reason, d); break;
-  }
-  return { status: outcome.status, lines };
-}
+const run = (op: Exclude<Operation, { kind: 'status' }>, deps: DispatchDeps, home: string): Promise<ActionResult> =>
+  entryFor(op).run(op, { deps, home });
