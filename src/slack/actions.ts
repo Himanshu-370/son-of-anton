@@ -41,6 +41,10 @@ import { claimIntentThreadReply, completeIntentThreadClarification, registerInte
 import type { classifyIntent, IntentProjectFact, IntentUnavailableReason } from './intent-router.js';
 import type { Intent, IntentResolution } from './intents.js';
 import { answerQuestion, scrub, statusLines, type ChatDeps } from './chat.js';
+import { readSpecContinuation, specContinuationDigest, specStatus } from '../core/spec-continuation.js';
+import { channelForProject, jobForThread, projectForChannel } from './outbox.js';
+import { resolveIntent } from './intents.js';
+import { parseThreadAnswers, retrySlackSpec, reviseSlackSpec, startSlackJob, submitSpecAnswers } from './spec-session.js';
 
 /*
  * The Slack side of the shared job actions. Every input is a typed, allowlisted operation. Mutations need
@@ -399,7 +403,6 @@ async function currentJob(project: string) {
 }
 
 async function specTurnDigest(project: string, jobId: string, home: string): Promise<string | undefined> {
-  const { readSpecContinuation, specContinuationDigest } = await import('../core/spec-continuation.js');
   const turn = await readSpecContinuation(project, jobId, home);
   return turn && specContinuationDigest(turn);
 }
@@ -425,13 +428,11 @@ async function runConfirmed(confirmation: { payload: ConfirmationPayload; expire
   const now = deps.intentNow ?? Date.now;
   if (now() >= expiresAt) return EXPIRED;
   if (deps.spec && op.kind === 'start') {
-    const { startSlackJob } = await import('./spec-session.js');
     if (payload.startBudget === undefined) return CONFIRM_STALE;
     return startSlackJob(op, deps.spec, { budgetUsd: payload.startBudget, target: payload.startTarget, expiresAt, now });
   }
   if (deps.spec && (op.kind === 'spec-answer' || op.kind === 'spec-retry')) {
     if (!payload.specTurn) return CONFIRM_STALE;
-    const { retrySlackSpec, submitSpecAnswers } = await import('./spec-session.js');
     const specDeps = { ...deps.spec, now };
     const claim = { digest: payload.specTurn, expiresAt };
     return op.kind === 'spec-retry'
@@ -583,7 +584,6 @@ async function commandOperation(a: Extract<SlackAction, { via: 'command' }>, dep
   const verb = (words.shift() ?? 'status').toLowerCase();
   const inAnton = a.source.channelId === deps.config.channelId;
   const lookup = deps.projectForChannel ?? (async (channel: string) => {
-    const { projectForChannel } = await import('./outbox.js');
     return projectForChannel({ config: deps.config, home: deps.home }, channel);
   });
   const project = context ? context.project : inAnton ? undefined : await lookup(a.source.channelId);
@@ -651,7 +651,6 @@ async function messageOperation(
   if (!answersThePm(a, deps.config)) return result('ignored');
   const job = await lookupJobThread(deps)(a.source.channelId, a.source.threadTs);
   if (!job) return result('ignored');
-  const { readSpecContinuation, specStatus } = await import('../core/spec-continuation.js');
   const c = await readSpecContinuation(job.project, job.jobId, home).catch(() => undefined);
   if (!c) return result('ignored');
   const status = specStatus(c);
@@ -660,7 +659,6 @@ async function messageOperation(
       'Nothing was repeated. To run it again: /anton spec retry');
   }
   if (status !== 'awaiting' || !c.questions?.length) return result('ignored');
-  const { parseThreadAnswers } = await import('./spec-session.js');
   const answers = parseThreadAnswers(text, c.questions.length);
   if (!answers) return result('refused', `Number your answers 1. to ${c.questions.length}. so each reaches its question.`);
   return { op: { kind: 'spec-answer', target: { project: job.project, jobId: job.jobId, stage: 'spec' }, round: c.round, answers } };
@@ -704,12 +702,10 @@ async function namedProjects(text: string): Promise<string[]> {
 }
 
 const lookupProject = (deps: DispatchDeps) => deps.projectForChannel ?? (async (channel: string) => {
-  const { projectForChannel } = await import('./outbox.js');
   return projectForChannel({ config: deps.config, home: deps.home }, channel);
 });
 
 const lookupJobThread = (deps: DispatchDeps) => deps.jobForThread ?? (async (channel: string, thread: string) => {
-  const { jobForThread } = await import('./outbox.js');
   return jobForThread({ config: deps.config, home: deps.home }, channel, thread);
 });
 
@@ -803,7 +799,6 @@ async function ownerIntentRoute(a: MessageAction, deps: DispatchDeps, home: stri
 
   let fallback: string | undefined;
   let resolution: IntentResolution;
-  const { resolveIntent } = await import('./intents.js');
   const resolve = (intent: Intent, project = contextProject) =>
     resolveIntent(intent, { projects, channelProject: project, inProjectChannel: !!channelProject, home, listTags: deps.jobs.listTags });
   if (classification.kind === 'intent') {
@@ -959,7 +954,6 @@ async function questionRoute(a: Extract<SlackAction, { via: 'message' }>, deps: 
   if (isOwner && a.source.threadTs && answersThePm(a, config)) {
     const job = await lookupJobThread(deps)(a.source.channelId, a.source.threadTs);
     if (job) {
-      const { readSpecContinuation, specStatus } = await import('../core/spec-continuation.js');
       const c = await readSpecContinuation(job.project, job.jobId, home).catch(() => undefined);
       if (c && specStatus(c) === 'awaiting') return result('ignored');
     }
@@ -973,7 +967,6 @@ async function questionRoute(a: Extract<SlackAction, { via: 'message' }>, deps: 
     if (dm && !named.length) return result('ignored');
     if (named.length === 1) {
       const lookupChannel = deps.channelForProject ?? (async (p: string) => {
-        const { channelForProject } = await import('./outbox.js');
         return channelForProject({ config, home: deps.home }, p);
       });
       const channel = await lookupChannel(named[0]!);
@@ -1008,7 +1001,6 @@ async function stillPending(op: Exclude<Operation, { kind: 'status' }>, deps: Di
     // A paid PM turn whose outcome is unknown is never repeated automatically.
     if (op.kind === 'start' || op.kind === 'spec-retry') return false;
     if (op.kind === 'spec-answer') {
-      const { readSpecContinuation, specStatus } = await import('../core/spec-continuation.js');
       const c = await readSpecContinuation(op.target.project, op.target.jobId, home);
       return c !== undefined && specStatus(c) === 'awaiting' && c.round === op.round;
     }
@@ -1093,12 +1085,11 @@ const clean = (line: string) => sanitizeSlackText(line, 1000);
 async function run(op: Exclude<Operation, { kind: 'status' }>, deps: DispatchDeps, home: string): Promise<ActionResult> {
   if (op.kind === 'start' || op.kind === 'spec-answer' || op.kind === 'spec-revise' || op.kind === 'spec-retry') {
     if (!deps.spec) return result('unsupported', 'Spec sessions run in anton serve.');
-    const session = await import('./spec-session.js');
     switch (op.kind) {
-      case 'start': return session.startSlackJob(op, deps.spec);
-      case 'spec-answer': return session.submitSpecAnswers({ ...op.target, round: op.round }, op.answers, deps.spec);
-      case 'spec-revise': return session.reviseSlackSpec(op.target, op.notes, deps.spec, deps.jobs.listTags);
-      case 'spec-retry': return session.retrySlackSpec(op.target, deps.spec);
+      case 'start': return startSlackJob(op, deps.spec);
+      case 'spec-answer': return submitSpecAnswers({ ...op.target, round: op.round }, op.answers, deps.spec);
+      case 'spec-revise': return reviseSlackSpec(op.target, op.notes, deps.spec, deps.jobs.listTags);
+      case 'spec-retry': return retrySlackSpec(op.target, deps.spec);
     }
   }
   if (op.kind === 'lesson') {
