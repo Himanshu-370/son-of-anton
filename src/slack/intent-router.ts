@@ -4,12 +4,13 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/messages';
 import { z } from 'zod';
 import { estimateUsd, PRICES } from '../agent/pricing.js';
-import { chatSettings, loadAntonConfig } from '../core/anton-config.js';
+import { budgetSettings, chatSettings, loadAntonConfig } from '../core/anton-config.js';
+import { activeMonthlyCap, reserveSpend, settleSpend } from '../core/spend-log.js';
 import { antonHome } from '../core/paths.js';
 import { loadSecrets } from '../core/secrets.js';
 import { PAUSE_REASONS, STAGES } from '../core/state.js';
 import { loadPrompt } from '../stages/prompts.js';
-import { chatRequestKnown, reserveChatSpend, settleChatSpend } from './chat-budget.js';
+import { chatRequestKnown, reserveChatSpend, settleChatSpend, slackSpendId } from './chat-budget.js';
 import { anthropicChatClient, chatUpperBoundUsd, scrub, UNBILLED_STATUSES, validUsage, type ChatDeps } from './chat.js';
 import { jobId, projectId } from './events.js';
 import { sanitizeSlackText } from './inbound.js';
@@ -125,16 +126,39 @@ export async function classifyIntent(input: IntentRouterInput, deps: IntentRoute
       return unavailable('budget');
     }
 
+    // The same call is also held in the host spend log, under the overall monthly cap, so insights count it.
+    const spendId = slackSpendId(input.teamId, requestId);
+    const overallCap = await loadAntonConfig(home)
+      .then((cfg) => activeMonthlyCap(budgetSettings(cfg).monthlyUsd, home))
+      .catch(() => 0); // An unreadable config or marker: fall back to the exact commands rather than spend past a cap.
+    const hold = await reserveSpend({
+      id: spendId, at: new Date((deps.now ?? Date.now)()).toISOString(), source: 'router', model: MODEL, effort: 'low',
+      vendor: 'anthropic', usd: bound,
+    }, overallCap, home).catch(() => 'unavailable' as const);
+    if (hold !== 'reserved') {
+      await settleChatSpend(reservation, 0, { home }).catch(() => undefined);
+      return unavailable('budget');
+    }
+    const settleOverall = (actual: Parameters<typeof settleSpend>[1]) => settleSpend(spendId, actual, home).catch(() => undefined);
+
     let response: Message;
     try {
       response = await (deps.client ?? anthropicChatClient)(key).send(params);
     } catch (e) {
       const unbilled = e instanceof Anthropic.APIError && typeof e.status === 'number' && UNBILLED_STATUSES.has(e.status);
+      if (unbilled) await settleOverall({ usd: 0 });
       await settleChatSpend(reservation, unbilled ? 0 : undefined, { home }).catch(() => undefined);
       return unavailable('provider_error');
     }
     const actual = validUsage(response?.usage) ? estimateUsd(MODEL, response.usage) : undefined;
     await settleChatSpend(reservation, actual, { home });
+    if (actual !== undefined && validUsage(response.usage)) {
+      const u = response.usage;
+      await settleOverall({
+        usd: actual,
+        tokens: { input: u.input_tokens, output: u.output_tokens, cacheRead: u.cache_read_input_tokens ?? 0, cacheWrite: u.cache_creation_input_tokens ?? 0 },
+      });
+    }
     return decode(response, secrets);
   } catch {
     return unavailable('router_error');
