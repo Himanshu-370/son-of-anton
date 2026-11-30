@@ -49,6 +49,16 @@ describe('classifyIntent', () => {
     expect(await chatSpentUsd(input.teamId, Date.now(), { home })).toBe(0); // the chat reservation was given back
   });
 
+  it('asks the model for a schema with every field required and nullable, and reads null as absent', async () => {
+    const nulls = { intent: 'spend_query', project: null, jobId: null, description: null, notes: null, budgetUsd: null, acceptAsIs: null,
+      riskId: null, reason: null, answers: null, clarify: null, limit: null, amountUsd: null, role: 'qa', model: null, effort: null, preset: null };
+    const { deps, send } = await fixture(JSON.stringify(nulls));
+    expect(await classifyIntent(input, deps)).toEqual({ kind: 'intent', intent: { intent: 'spend_query', role: 'qa' } });
+    // The API rejected 17 optional fields as "Schema is too complex" after a minute: nothing may be optional.
+    const schema = (send.mock.calls[0]![0] as MessageCreateParamsNonStreaming).output_config!.format as { schema: { properties: object; required: string[] } };
+    expect([...schema.schema.required].sort()).toEqual(Object.keys(schema.schema.properties).sort());
+  });
+
   it('deduplicates simultaneous deliveries before the model call', async () => {
     const { deps, send } = await fixture();
     const results = await Promise.all([classifyIntent(input, deps), classifyIntent(input, deps)]);

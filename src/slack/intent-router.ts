@@ -14,7 +14,7 @@ import { chatRequestKnown, reserveChatSpend, settleChatSpend, slackSpendId } fro
 import { anthropicChatClient, chatUpperBoundUsd, scrub, UNBILLED_STATUSES, validUsage, type ChatDeps } from './chat.js';
 import { jobId, projectId } from './events.js';
 import { sanitizeSlackText } from './inbound.js';
-import { intentDescriptions, intentSchema, type Intent } from './intents.js';
+import { intentDescriptions, intentFromRouterOutput, routerOutputSchema, type Intent } from './intents.js';
 
 const MODEL = 'claude-haiku-5-5';
 const OUTPUT_TOKENS = 600;
@@ -69,10 +69,10 @@ function decode(response: Message, secrets: Record<string, string>): IntentClass
   if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') return clarification();
   const raw = response.content.filter((block) => block.type === 'text').map((block) => block.text).join('');
   try {
-    const intent = intentSchema.safeParse(JSON.parse(scrub(raw, secrets)));
-    if (!intent.success) return clarification();
-    if (intent.data.intent === 'unclear') return clarification(sanitizeSlackText(intent.data.clarify, 300) || ASK);
-    return { kind: 'intent', intent: intent.data };
+    const intent = intentFromRouterOutput(JSON.parse(scrub(raw, secrets)));
+    if (!intent) return clarification();
+    if (intent.intent === 'unclear') return clarification(sanitizeSlackText(intent.clarify, 300) || ASK);
+    return { kind: 'intent', intent };
   } catch {
     return clarification();
   }
@@ -108,7 +108,7 @@ export async function classifyIntent(input: IntentRouterInput, deps: IntentRoute
     const user = ['Slack message:', fence, message, fence, 'Project facts:', fence, facts, fence,
       'Context project:', fence, contextData, fence].join('\n');
     const system = `${await loadPrompt('slack-intent.md')}\n\nAvailable intents:\n${intentDescriptions}`;
-    const schema = zodOutputFormat(intentSchema).schema;
+    const schema = zodOutputFormat(routerOutputSchema).schema;
     const params: MessageCreateParamsNonStreaming = {
       model: MODEL,
       max_tokens: OUTPUT_TOKENS,
