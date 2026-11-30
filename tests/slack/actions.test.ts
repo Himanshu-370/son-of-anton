@@ -458,6 +458,25 @@ it('replaces a finished card with its content and outcome, and keeps buttons whe
   }
 });
 
+it('a slow card click gets a private still-working note, a fast one does not', async () => {
+  const body = {
+    type: 'block_actions', team: { id: 'T0FAKE' }, user: { id: 'U0OWNER', name: 'owner' }, api_app_id: PM_APP,
+    channel: { id: PROJECT_CHANNEL }, container: { message_ts: '1700000000.000100' },
+    actions: [{ action_id: 'anton:run', value: 'a'.repeat(32), action_ts: '1700000001.000001' }],
+  };
+  for (const [delayMs, notes] of [[60, 1], [0, 0]] as const) {
+    const replies: { text: string }[] = [];
+    const inbound = createInboundHandler({
+      slowNoticeMs: 20,
+      dispatch: async () => { await new Promise((r) => setTimeout(r, delayMs)); return { status: 'done', lines: ['Started.'] }; },
+    });
+    await inbound.action(body, 'pm', async () => undefined, async (m) => { replies.push(m as { text: string }); });
+    await inbound.idle();
+    expect(replies.filter((r) => r.text === 'Working on it. This can take a few minutes.')).toHaveLength(notes);
+    expect(replies.at(-1)?.text).toBe('Started.');
+  }
+});
+
 it('keeps action state under the private Slack directory', async () => {
   await project('p');
   await card('approve');

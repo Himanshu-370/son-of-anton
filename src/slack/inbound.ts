@@ -221,6 +221,8 @@ export function createInboundHandler(deps: {
   prepareModal?(action: Extract<SlackAction, { via: 'card' }>): Promise<ModalDecision>;
   log?: (message: string) => void;
   maxPending?: number;
+  /** A card click still working after this long gets a private "still working" note (default 3 s). */
+  slowNoticeMs?: number;
 }): InboundHandler {
   const active = new Set<Promise<void>>();
   const max = deps.maxPending ?? 8;
@@ -270,7 +272,17 @@ export function createInboundHandler(deps: {
       }
       if (decision.kind !== 'direct') return reply(respond, decision.result, card);
     }
-    start(async () => reply(respond, await deps.dispatch(action), card));
+    start(async () => {
+      // A click on a card (Run installs for minutes) must never look like nothing happened.
+      const slow = ackText ? undefined : setTimeout(() => {
+        void respond({ response_type: 'ephemeral', text: 'Working on it. This can take a few minutes.', replace_original: false }).catch(() => undefined);
+      }, deps.slowNoticeMs ?? 3000);
+      try {
+        await reply(respond, await deps.dispatch(action), card);
+      } finally {
+        clearTimeout(slow);
+      }
+    });
   }
 
   return {
