@@ -15,7 +15,7 @@
 
 ## Global Constraints
 
-- **Container name:** `anton-preview-<slug>`, checked against `/^anton-preview-[a-z0-9-]+$/` before any use.
+- **Container name:** `anton_preview_<slug>`, checked against `/^anton_preview_[a-z0-9-]+$/` before any use.
 - **The run container has no anton data:** no `ANTHROPIC_API_KEY` and no plugins mount. Project secrets go only through `--env-file` from `secretsEnvFile(slug)`.
 - **The web port is published on 127.0.0.1 only:** `-p 127.0.0.1:<hostPort>:<appPort>`.
 - **Plan commands are untrusted:** they run only inside the container, through `docker exec <name> sh -lc <cmd>`, and never in a host shell.
@@ -81,9 +81,9 @@
   ```
 
 - [ ] **Step 1: Write the failing tests,** with a fake `exec` that records each call as `[cmd, ...args]`:
-  - **`web run starts a sandbox and opens the browser`:** the docker run args contain `-p`, `127.0.0.1:3000:3000`, `--env-file`, `-v <repo>:/workspace`, `--name anton-preview-hello`. They contain neither `ANTHROPIC_API_KEY` nor `plugins`. Install and serve go through `docker exec … sh -lc`. The last call is `['open', 'http://localhost:3000/']`. The reply equals the web copy above. `previews.json` has one record.
-  - **`cli run opens Terminal inside the sandbox`:** `osascript -e <script>` is called, the script contains `docker exec -it anton-preview-hello sh -l`, and the reply is the CLI copy.
-  - **`run replaces an earlier run`:** `docker rm -f anton-preview-hello` comes before `docker run`, and `previews.json` holds one record.
+  - **`web run starts a sandbox and opens the browser`:** the docker run args contain `-p`, `127.0.0.1:3000:3000`, `--env-file`, `-v <repo>:/workspace`, `--name anton_preview_hello`. They contain neither `ANTHROPIC_API_KEY` nor `plugins`. Install and serve go through `docker exec … sh -lc`. The last call is `['open', 'http://localhost:3000/']`. The reply equals the web copy above. `previews.json` has one record.
+  - **`cli run opens Terminal inside the sandbox`:** `osascript -e <script>` is called, the script contains `docker exec -it anton_preview_hello sh -l`, and the reply is the CLI copy.
+  - **`run replaces an earlier run`:** `docker rm -f anton_preview_hello` comes before `docker run`, and `previews.json` holds one record.
   - **`uses a free port when the app port is busy`:** with `portFree` false and `freePort` 49152, the args contain `127.0.0.1:49152:3000` and the reply says `http://localhost:49152/`.
   - **`install failure removes the container`:** the install exec exits 1 with 30 lines of output. The reply starts with the install-failed copy, shows the last 20 lines, and `docker rm -f` was called.
   - **`refuses an invalid container name`:** `previewName('Bad Name!')` throws.

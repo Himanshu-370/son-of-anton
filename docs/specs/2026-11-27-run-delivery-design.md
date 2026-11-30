@@ -31,7 +31,7 @@ When a delivery is ready for final review, the Owner wants to see and try the pr
 
 - **Owner only:** only the Owner may press Run, Stop or Open. The buttons are ordinary card tokens, bound to the job and its delivery revision. They go stale like any other card, and the existing card rules apply.
 - **Run commands are untrusted:** they come from the job's `plan.json`, which an agent wrote. They only ever run inside the container (`docker exec … sh -lc`) and are never put into a host shell.
-- **The sandbox container is `anton-preview-<slug>`:** it is separate from the build container `anton-<slug>`.
+- **The sandbox container is `anton_preview_<slug>`:** it is separate from the build container `anton-<slug>`.
   - **Image and mount:** it uses the project's kit image, with the repo mounted at `/workspace`.
   - **No anton data:** there is no plugins mount and no `ANTHROPIC_API_KEY`.
   - **Project secrets** are passed with `--env-file`, as builds already do, because the app may need them to run.
@@ -39,7 +39,7 @@ When a delivery is ready for final review, the Owner wants to see and try the pr
 - **Opening things on the Mac** uses fixed programs with arguments, never a shell:
   - `open <url>` for the browser;
   - `open -a "Visual Studio Code" <folder>` for VS Code;
-  - `osascript` with a fixed script for Terminal, where the container name is the only variable and it is checked against `^anton-preview-[a-z0-9-]+$`.
+  - `osascript` with a fixed script for Terminal, where the container name is the only variable and it is checked against `^anton_preview_[a-z0-9-]+$`.
 - All of this runs inside `anton serve`, so the Mac must be awake and the Slack service running.
 - Every external effect is injectable through `deps`. Tests never start Docker, a browser, Terminal or VS Code.
 
@@ -71,21 +71,21 @@ Folder: ~/Documents/Code_Playground/projects/anton/projects/hello-cli
 ### 5.2 ▶ Run it
 
 1. **Check the target is current:** the job must be at `awaiting_final_review` for that delivery, and the folder must be the registered path.
-2. **Replace any earlier run** of this project: `docker rm -f anton-preview-<slug>`.
+2. **Replace any earlier run** of this project: `docker rm -f anton_preview_<slug>`.
 3. **Start the sandbox container** (detached, `sleep infinity`):
-   - `--name anton-preview-<slug> -v <repo>:/workspace -w /workspace [--env-file <project secrets>]`;
+   - `--name anton_preview_<slug> -v <repo>:/workspace -w /workspace [--env-file <project secrets>]`;
    - for a web project, also `-p 127.0.0.1:<hostPort>:<appPort>`. `<appPort>` comes from `commands.url`. `<hostPort>` is the same number when it is free on the Mac, otherwise a free port the OS picks.
 4. **Install:** `commands.install` runs inside the container, with a 5-minute limit. If it fails, the Owner gets a private reply with the last 20 lines of output, after redaction, and the container is removed.
 5. **Open it:**
    - **Web project:** run `commands.serve` in the background inside the container. Poll `http://127.0.0.1:<hostPort>` for up to 60 seconds, then run `open http://localhost:<hostPort><path>`. Reply: "Running at http://localhost:<hostPort>. It stops in 30 minutes, or press Stop."
-   - **CLI project:** open Terminal with `docker exec -it anton-preview-<slug> sh -l`, printing first "You are inside the sandbox in the project folder. Try: <commands.run or commands.test>". Reply: "A Terminal window opened inside the sandbox."
+   - **CLI project:** open Terminal with `docker exec -it anton_preview_<slug> sh -l`, printing first "You are inside the sandbox in the project folder. Try: <commands.run or commands.test>". Reply: "A Terminal window opened inside the sandbox."
 6. **Remember the run** in `~/anton/previews.json`, with the project, container, started time and port, written atomically. *(Planning change: the **■ Stop** button sits on the delivery card itself instead of a separate card in the thread, which is simpler and always in the same place.)*
 
 ### 5.3 Stopping
 
-- **The Stop button** on the delivery card runs `docker rm -f anton-preview-<slug>` and replies privately "Stopped." The card stays open.
+- **The Stop button** on the delivery card runs `docker rm -f anton_preview_<slug>` and replies privately "Stopped." The card stays open.
 - **Automatically:** `anton serve` checks `previews.json` every minute and removes any run older than 30 minutes, then posts "The sandbox run of <project> stopped after 30 minutes."
-- **On service start and stop:** when `anton serve` starts, it removes any `anton-preview-*` container left in `previews.json` from before. When the service stops, it removes the runs it started.
+- **On service start and stop:** when `anton serve` starts, it removes any `anton_preview_*` (and any container labelled `anton.preview`) container left in `previews.json` from before. When the service stops, it removes the runs it started.
 - **When a job moves on** (approved, rejected or abandoned), its run is removed. The same minute check removes any run whose job is no longer at `awaiting_final_review` for that delivery.
 
 ### 5.4 Open in VS Code

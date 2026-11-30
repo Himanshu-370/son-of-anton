@@ -39,10 +39,13 @@ const store = z.strictObject({ version: z.literal(1), runs: z.array(record) });
 export const PREVIEW_LIFETIME_MS = 30 * 60_000;
 const INSTALL_MS = 5 * 60_000;
 const READY_MS = 60_000;
-const NAME = /^anton-preview-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Underscores: a build container is `anton-<slug>` and slugs never hold `_`, so no build can share a sandbox name.
+const NAME = /^anton_preview_[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const LABEL = 'anton.preview';
+const CONTAINER_ID = /^[a-f0-9]{12,64}$/;
 
 export function previewName(slug: string): string {
-  const name = `anton-preview-${slug}`;
+  const name = `anton_preview_${slug}`;
   if (!NAME.test(name) || name.length > 120) throw new Error(`Invalid preview container name for ${slug}`);
   return name;
 }
@@ -52,7 +55,8 @@ async function readRuns(home: string): Promise<PreviewRecord[]> {
   const raw = await readRegularFile(file(home));
   if (raw === undefined) return [];
   const parsed = store.safeParse(JSON.parse(raw));
-  return parsed.success ? parsed.data.runs : [];
+  // A record with any other name is never removed by name: it could be someone else's container.
+  return parsed.success ? parsed.data.runs.filter((r) => NAME.test(r.container)) : [];
 }
 const writeRuns = (home: string, runs: PreviewRecord[]) =>
   writeFileAtomic(file(home), JSON.stringify({ version: 1, runs }, null, 2) + '\n');
@@ -96,10 +100,11 @@ export async function runPreview(
   const terminalHint = 'You are inside the sandbox in the project folder.' + (hint ? ' Try: ' + hint : '');
   const envFile = await deps.envFile(project);
   const started = await deps.exec('docker', [
-    'run', '-d', '--name', name,
+    'run', '-d', '--name', name, '--label', `${LABEL}=${project}`,
     '-v', `${repoPath}:/workspace`, '-w', '/workspace',
     ...(envFile ? ['--env-file', envFile] : []),
-    ...(web ? [] : ['--env', 'ANTON_PREVIEW_HINT=' + terminalHint]),
+    // Servers that read HOST then listen on all interfaces, so the published port reaches them.
+    ...(web ? ['--env', 'HOST=0.0.0.0'] : ['--env', 'ANTON_PREVIEW_HINT=' + terminalHint]),
     ...(appUrl && hostPort ? ['-p', `127.0.0.1:${hostPort}:${Number(appUrl.port || 80)}`] : []),
     await deps.image(input.kit), 'sleep', 'infinity',
   ]);
@@ -126,7 +131,7 @@ export async function runPreview(
     }
     await writeRuns(deps.home, [...(await readRuns(deps.home)), { ...run, url: local }]);
     if (!ready) {
-      return { ok: false, lines: ['The app did not answer within 60 seconds. It may only listen inside the container; try the Terminal path from Open in VS Code.'] };
+      return { ok: false, lines: [`The app did not answer at ${local} within 60 seconds. It may only listen inside its sandbox. Press Stop to end it.`] };
     }
     const browser = await deps.exec('open', [local]).catch(() => undefined);
     if (browser?.exitCode !== 0) {
@@ -174,7 +179,12 @@ export async function expirePreviews(stillCurrent: (r: PreviewRecord) => Promise
 export async function cleanupAll(deps: PreviewDeps): Promise<void> {
   const runs = await readRuns(deps.home);
   for (const r of runs) await remove(r.container, deps);
-  if (runs.length) await writeRuns(deps.home, []);
+  // Also any sandbox the records lost (two runs writing the file at once): found by its label.
+  const listed = await deps.exec('docker', ['ps', '-aq', '--filter', `label=${LABEL}`]);
+  for (const id of listed.exitCode === 0 ? listed.stdout.split('\n').map((l) => l.trim()) : []) {
+    if (CONTAINER_ID.test(id)) await deps.exec('docker', ['rm', '-f', id]);
+  }
+  await writeRuns(deps.home, []);
 }
 
 /** Open the folder for reading, never running anything in it. */
