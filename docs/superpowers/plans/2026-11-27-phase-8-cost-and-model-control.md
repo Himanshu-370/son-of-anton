@@ -59,3 +59,14 @@ Legacy Slack charges can now be reconciled by request ID. The import is scoped t
 - **Not checked live:** App Home, and the notices posting to real Slack.
 - **CLI-only installs** get the cap only after the first `anton serve` start.
 
+## Updated on top of main (2026-11-30)
+
+- **Merged main in.** Phase 8 now includes Phase 7 (`v0.11.0`) and run-delivery. Two conflicts, both kept on both sides: the `preview-expired` and `unusual-burn` event kinds, and the sandbox cleanup beside the spend reconciliation and notices in `anton serve`.
+- **The router is covered.** The intent router holds each call in the host spend log as `source: router`, under `budget.monthlyUsd` once spend is reconciled. At the cap it stops before the model call and gives the chat reservation back. It is still also bounded by `chat.monthlyUsd`.
+
+**Remaining:**
+- **Calls aren't covered.** They need to reserve against the cap when Phase 9 merges.
+- **Suggestions never appear.** The dashboard loader doesn't read verify rounds, review findings or budget pauses yet.
+- **Slack confirm cards for settings** (change a limit, change a model, set a preset, undo) are not built. Phase 7's intent registry and confirm cards are now available to build on.
+- **Not checked live:** the Home tab, and the notices posting to real Slack.
+
