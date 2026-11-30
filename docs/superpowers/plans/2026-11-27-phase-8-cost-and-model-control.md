@@ -70,3 +70,14 @@ Legacy Slack charges can now be reconciled by request ID. The import is scoped t
 - **Slack confirm cards for settings** (change a limit, change a model, set a preset, undo) are not built. Phase 7's intent registry and confirm cards are now available to build on.
 - **Not checked live:** the Home tab, and the notices posting to real Slack.
 
+## Settings cards (2026-11-30)
+
+Plain-English control now works from Slack, on top of Phase 7's intents and confirm cards (`src/slack/settings-intents.ts`):
+- **Intents:** `set_limit` (overall monthly cap, Slack chat pool, default job budget), `set_model` (one role's model and/or effort; haiku, sonnet and opus resolve to the verified ids), `set_preset`, `undo_setting`, `settings_history` and `spend_query`.
+- **Card.** Each change shows its before and after and its expected effect. The effect text is computed in code: month so far and pace for the cap, a fixed model note plus a rough monthly estimate for a model change, and the roles that change for a preset.
+- **Applying.** It goes through `applySettingsChange`, so comments are kept, history is written, and a config edited after the card was shown makes the card stale. Undo reverts the Owner's latest change and skips automatic ones.
+- **Questions.** Spend and history answers come from the host ledger and the history file, with no model-written figures.
+- **Bounds:** default job budget $0.50 to $500; the other limits $0 to $5,000. Only models with a verified price are accepted.
+
+**Not built:** per-job budgets and stage allowances (resume already handles a job's budget), starting a model trial and dismissing a suggestion (the trial machinery exists, but no intent starts one), call caps (Phase 9), and group words such as "developers" for a role. The Home tab buttons ("Change a limit", "Change models", "Settings history") still show but don't open anything; the plain-English path is the working one.
+
