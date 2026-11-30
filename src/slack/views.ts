@@ -1,4 +1,4 @@
-import { sanitizeSlackText } from './inbound.js';
+import { sanitizeSlackText } from './text.js';
 
 /*
  * Pure Block Kit rendering for review cards and their modals. Every button carries only an opaque card token;

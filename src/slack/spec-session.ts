@@ -18,7 +18,8 @@ import { loadState } from '../core/state.js';
 import { readProposals, proposalRevision } from '../lessons/proposals.js';
 import { loadAcceptedRisks } from '../security/risks.js';
 import { SpecDocBaseSchema } from '../stages/spec.js';
-import type { ActionResult, NewCard, SlackSpecDeps } from './actions.js';
+import type { ActionResult, SlackSpecDeps } from './actions.js';
+import { registerActionCard, type NewCard } from './card-store.js';
 import { readCheckedFile } from './artifacts.js';
 import type { SlackConfig } from './config.js';
 import { registeredProjects } from './reconcile.js';
@@ -250,7 +251,6 @@ export async function composeSlackMessage(event: Milestone, deps: ComposeDeps): 
     return { text: view.text, blocks: view.blocks };
   }
   if (!deps.channelId) return undefined;
-  const { registerActionCard } = await import('./actions.js');
   const tokens: string[] = [];
   const card = async (c: Omit<NewCard, 'channelId'>, label: string, style?: ReviewButton['style'], confirm?: string): Promise<ReviewButton> => {
     const token = await registerActionCard({ ...c, channelId: deps.channelId! } as NewCard, { config, home });
