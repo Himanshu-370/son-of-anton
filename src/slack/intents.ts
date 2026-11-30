@@ -125,6 +125,25 @@ export const intentSchema = z.strictObject({ intent: z.enum(names), ...optionalF
 });
 
 export type Intent = z.infer<typeof intentSchema>;
+
+/**
+ * What the model is asked to produce. Every field is required and may be null. The API compiles a schema into a
+ * grammar whose size grows steeply with the number of optional fields, and rejected the router's (17 fields,
+ * after the settings intents) as "Schema is too complex" only after a minute-long wait. Required nullable
+ * fields compile in about three seconds. Keep it this way when adding fields.
+ */
+export const routerOutputSchema = z.strictObject({
+  intent: z.enum(names),
+  ...Object.fromEntries((Object.keys(fields) as Field[]).map((name) => [name, fields[name].nullable()])),
+} as { intent: z.ZodEnum<{ [K in (typeof names)[number]]: K }> } & { [K in Field]: z.ZodNullable<(typeof fields)[K]> });
+
+/** Null means absent. Returns the Intent the rest of the code uses, or undefined when the output is not a valid one. */
+export function intentFromRouterOutput(value: unknown): Intent | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const present = Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null));
+  const parsed = intentSchema.safeParse(present);
+  return parsed.success ? parsed.data : undefined;
+}
 type ReadOnly = 'help' | 'lessons' | 'status' | 'question';
 type SettingsReadOnly = 'settings_history' | 'spend_query';
 export type IntentResolution =
