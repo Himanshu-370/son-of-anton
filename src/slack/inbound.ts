@@ -2,34 +2,14 @@ import { z } from 'zod';
 import type { SlackRole } from './config.js';
 import type { ActionResult, ModalDecision, SlackAction } from './actions.js';
 import { MODAL_CALLBACK, readModalInput, type ModalView } from './views.js';
+import { sanitizeSlackText } from './text.js';
 
 /*
  * Socket Mode input, normalized from the fields Slack supplies. Identity comes only from Slack IDs.
  * Bots, edits, forwarded messages and subtype events never become orders.
  */
 
-/**
- * Clean text from Slack so it is only ever data: decode Slack's entity escapes, remove mention and
- * broadcast syntax, control and format characters, and limit the length.
- */
-export function sanitizeSlackText(value: unknown, max: number): string {
-  if (typeof value !== 'string') return '';
-  return value
-    .normalize('NFKC')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    .replace(/\p{Cf}/gu, '')
-    .replace(/<(https?:\/\/[^|>\s]+)(?:\|[^>]*)?>/g, '$1')
-    .replace(/<[@!#][^>]*>/g, '[mention]')
-    .replace(/@(?:everyone|here|channel)\b/gi, '[mention]')
-    .replace(/[<>]/g, '')
-    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, ' ')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/ *\n */g, '\n')
-    .trim()
-    .slice(0, max)
-    .trim();
-}
-
+export { sanitizeSlackText } from './text.js';
 export type Normalized = { kind: 'action'; action: SlackAction } | { kind: 'ignored'; reason: string };
 const ignored = (reason: string): Normalized => ({ kind: 'ignored', reason });
 
