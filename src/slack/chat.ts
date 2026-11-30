@@ -4,19 +4,19 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import type { Message, MessageCreateParamsNonStreaming, ThinkingConfigParam } from '@anthropic-ai/sdk/resources/messages';
-import { estimateUsd, PRICES, type ModelPrice } from '../agent/pricing.js';
-import { budgetSettings, chatSettings, loadAntonConfig } from '../core/anton-config.js';
+import { PRICES, type ModelPrice } from '../agent/pricing.js';
+import { chatSettings, loadAntonConfig } from '../core/anton-config.js';
 import { usd } from '../core/budget.js';
 import { loadJob } from '../core/job-actions.js';
 import { formatStatusTable, jobStatusRows } from '../core/job-status.js';
 import { antonHome } from '../core/paths.js';
 import { loadSecrets, redact } from '../core/secrets.js';
-import { activeMonthlyCap, reserveSpend, settleSpend } from '../core/spend-log.js';
+import { paidClaudeCall, type ClaudeClient } from '../core/paid-call.js';
 import { reasonOf } from '../retro/run.js';
 import { loadPrompt } from '../stages/prompts.js';
 import { assertJobDir } from '../stages/verify.js';
 import type { SlackRole } from './config.js';
-import { chatRequestKnown, reserveChatSpend, settleChatSpend, slackSpendId } from './chat-budget.js';
+import { slackChatPool, slackSpendId } from './chat-budget.js';
 import { sanitizeSlackText } from './inbound.js';
 
 /*
@@ -49,9 +49,7 @@ export type SlackAnswer = {
 };
 
 /** One request to the Messages API; the real one never retries (see anthropicChatClient). */
-export interface ChatClient {
-  send(params: MessageCreateParamsNonStreaming): Promise<Message>;
-}
+export type ChatClient = ClaudeClient;
 
 export interface ChatDeps {
   home?: string;
@@ -65,9 +63,6 @@ export interface ChatDeps {
   /** Service log (never given the key or the question). */
   log?: (line: string) => void;
 }
-
-/** Statuses where the API answered and rejected the request before any work: nothing was billed. */
-export const UNBILLED_STATUSES = new Set([400, 401, 403, 404, 422]);
 
 type ModelPlan = {
   model: string;
@@ -92,7 +87,6 @@ export const CHAT_MODELS: Record<'explain' | 'evidence', ModelPlan> = {
  * Tokens never outnumber UTF-8 bytes (every token covers at least one byte). The margin covers the message
  * framing the API adds around the system prompt and the user turn.
  */
-const FRAME_TOKENS = 4_000;
 const QUESTION_LIMIT = 1_000;
 const ANSWER_LIMIT = 2_500;
 
@@ -221,15 +215,6 @@ async function userTurn(input: AuthorizedQuestion, kind: 'explain' | 'evidence',
   ].join('\n');
 }
 
-/** Upper bound in USD: every byte a token, plus framing, plus the full output limit. */
-export function chatUpperBoundUsd(price: ModelPrice, inputBytes: number, maxTokens: number): number {
-  return ((inputBytes + FRAME_TOKENS) * price.inPerM + maxTokens * price.outPerM) / 1_000_000;
-}
-
-export const validUsage = (u: Message['usage'] | undefined): u is Message['usage'] =>
-  !!u && [u.input_tokens, u.output_tokens].every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0)
-  && [u.cache_creation_input_tokens, u.cache_read_input_tokens].every((x) => x == null || (typeof x === 'number' && Number.isFinite(x) && x >= 0));
-
 /** Answer one access-checked question. Never throws for a paid-call failure; never retries a paid call. */
 export async function answerQuestion(input: AuthorizedQuestion, deps: ChatDeps = {}): Promise<SlackAnswer> {
   const label = ROLE_LABELS[input.role];
@@ -266,67 +251,35 @@ export async function answerQuestion(input: AuthorizedQuestion, deps: ChatDeps =
     thinking: plan.thinking,
     output_config: { effort: plan.effort },
   };
-  const bound = chatUpperBoundUsd(price, Buffer.byteLength(system) + Buffer.byteLength(user), plan.maxTokens);
-  if (bound > settings.perAnswerUsd) return status(`That answer could cost more than the ${usd(settings.perAnswerUsd)} cap per answer, so here is the status.`);
-
   const now = (deps.now ?? Date.now)();
   const requestId = createHash('sha256').update(input.requestKey).digest('hex').slice(0, 32);
-  const reservation = await reserveChatSpend(input.teamId, requestId, bound, now, { home, monthlyUsd: settings.monthlyUsd });
-  if (!reservation) {
-    if (await chatRequestKnown(input.teamId, requestId, { home })) return { role: input.role, kind, status: 'duplicate', text: '' };
-    return status(`This month's chat budget (${usd(settings.monthlyUsd)}) cannot cover another answer, so here is the status.`);
-  }
-
-  const spendId = slackSpendId(input.teamId, requestId);
-  const overallCap = await loadAntonConfig(home)
-    .then((cfg) => activeMonthlyCap(budgetSettings(cfg).monthlyUsd, home))
-    .catch(() => 0); // An unreadable config or marker: answer from status rather than spend past a cap.
-  const hold = await reserveSpend({
-    id: spendId, at: new Date(now).toISOString(), source: 'chat', project: input.project,
-    role: input.role, model: plan.model, effort: plan.effort, vendor: 'anthropic', usd: bound,
-  }, overallCap, home).catch(() => 'unavailable' as const);
-  if (hold !== 'reserved') {
-    await settleChatSpend(reservation, 0, { home }).catch(() => undefined);
-    return status(hold === 'cap'
-      ? 'The overall monthly spending cap is reached, so here is the status.'
-      : 'Anton could not reserve spend for this answer, so here is the status.');
-  }
-  const settleOverall = async (actual: Parameters<typeof settleSpend>[1]) => {
-    try {
-      await settleSpend(spendId, actual, home);
-    } catch {
-      (deps.log ?? console.error)('Could not settle the Slack answer in the overall spend log. Its reservation remains counted.');
+  const call = await paidClaudeCall({
+    spec: {
+      id: slackSpendId(input.teamId, requestId), source: 'chat', model: plan.model, effort: plan.effort, role: input.role,
+      project: input.project, at: now, home, pool: slackChatPool({ teamId: input.teamId, requestId, now, home, monthlyUsd: settings.monthlyUsd }),
+    },
+    client: (deps.client ?? anthropicChatClient)(key), params, price, perCallUsd: settings.perAnswerUsd, log: deps.log,
+    inputBytes: Buffer.byteLength(system) + Buffer.byteLength(user),
+  });
+  if (!call.ok) {
+    switch (call.reason) {
+      case 'over_per_call_cap': return status(`That answer could cost more than the ${usd(settings.perAnswerUsd)} cap per answer, so here is the status.`);
+      case 'duplicate': return { role: input.role, kind, status: 'duplicate', text: '' };
+      case 'pool_empty': return status(`This month's chat budget (${usd(settings.monthlyUsd)}) cannot cover another answer, so here is the status.`);
+      case 'cap_reached': return status('The overall monthly spending cap is reached, so here is the status.');
+      case 'log_damaged': return status('Anton could not reserve spend for this answer, so here is the status.');
+      case 'provider_error': {
+        // reasonOf masks the key; scrub hides any other secret the error text echoes.
+        const why = sanitizeSlackText(scrub(reasonOf(call.error, key), secrets), 120);
+        if (call.unbilled) {
+          (deps.log ?? ((l: string) => console.error(l)))(`Slack answer rejected by the API (status ${(call.error as { status?: number }).status}); booked $0: ${why}`);
+          return status(`The answer was rejected (${why}). Nothing was charged. Here is the status.`);
+        }
+        return status(`The answer did not complete (${why}). It was not retried, and its reserved cost stays counted. Here is the status.`);
+      }
     }
-  };
-
-  let response: Message;
-  try {
-    response = await (deps.client ?? anthropicChatClient)(key).send(params);
-  } catch (e) {
-    // reasonOf masks the key; scrub hides any other secret the error text echoes.
-    const why = sanitizeSlackText(scrub(reasonOf(e, key), secrets), 120);
-    if (e instanceof Anthropic.APIError && typeof e.status === 'number' && UNBILLED_STATUSES.has(e.status)) {
-      // A definite rejection (a response arrived, nothing ran): book $0 and say why in the service log.
-      await settleOverall({ usd: 0 });
-      await settleChatSpend(reservation, 0, { home }).catch(() => undefined);
-      (deps.log ?? ((l: string) => console.error(l)))(`Slack answer rejected by the API (status ${e.status}); booked $0: ${why}`);
-      return status(`The answer was rejected (${why}). Nothing was charged. Here is the status.`);
-    }
-    // The outcome is unknown (timeout, connection, 429, 5xx): the reservation stays counted and the call is never repeated.
-    await settleChatSpend(reservation, undefined, { home }).catch(() => undefined);
-    return status(`The answer did not complete (${why}). It was not retried, and its reserved cost stays counted. Here is the status.`);
   }
-  const usage = validUsage(response?.usage) ? response.usage : undefined;
-  const costUsd = usage ? estimateUsd(plan.model, usage) : undefined;
-  if (usage && costUsd !== undefined) {
-    await settleOverall({
-      usd: costUsd, tokens: {
-        input: usage.input_tokens, output: usage.output_tokens,
-        cacheRead: usage.cache_read_input_tokens ?? 0, cacheWrite: usage.cache_creation_input_tokens ?? 0,
-      },
-    });
-  }
-  await settleChatSpend(reservation, costUsd, { home });
+  const { message: response, costUsd } = call;
 
   const raw = response.stop_reason === 'refusal'
     ? 'I cannot answer that one.'

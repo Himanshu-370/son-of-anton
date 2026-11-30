@@ -1,3 +1,4 @@
+import type { Pool } from '../core/paid-call.js';
 import { recordSpend, reserveSpend } from '../core/spend-log.js';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -144,4 +145,15 @@ export async function importMonthToDateSlackSpend(
     }
   }
   return imported;
+}
+
+/** The Slack chat pool as a paid call's second limit (see core/paid-call). */
+export function slackChatPool(a: { teamId: string; requestId: string; now: number; home: string; monthlyUsd: number }): Pool {
+  return {
+    known: () => chatRequestKnown(a.teamId, a.requestId, { home: a.home }),
+    async reserve(boundUsd) {
+      const held = await reserveChatSpend(a.teamId, a.requestId, boundUsd, a.now, { home: a.home, monthlyUsd: a.monthlyUsd });
+      return held && { settle: async (usd) => { await settleChatSpend(held, usd, { home: a.home }); } };
+    },
+  };
 }

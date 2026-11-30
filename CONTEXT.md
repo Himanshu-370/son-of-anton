@@ -43,3 +43,11 @@ _Avoid_: experiment, test
 **Call**:
 A Zoom or Meet meeting that the Owner brings chosen role agents into. Each agent appears as its own participant and answers from the project's records.
 _Avoid_: meeting bot, huddle
+
+**Paid call**:
+One request to a model that costs money. It is held in the spend log before it is sent, so the monthly cap can refuse it, and settled afterwards at its real cost.
+_Avoid_: API call, request
+
+**Hold**:
+The amount reserved for a paid call until its real cost is known. A call whose outcome is unknown keeps its hold, and counts against the month, until it is settled.
+_Avoid_: reservation, lock
