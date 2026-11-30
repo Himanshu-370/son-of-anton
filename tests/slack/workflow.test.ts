@@ -8,6 +8,8 @@ import type { AgentRequest } from '../../src/agent/protocol.js';
 import { writeFileAtomic } from '../../src/core/atomic.js';
 import { acquireLock, acquireLockFile } from '../../src/core/lock.js';
 import type { IntentClassification } from '../../src/slack/intent-router.js';
+import { loadAntonConfig } from '../../src/core/anton-config.js';
+import { recordSpend } from '../../src/core/spend-log.js';
 import { initRepoIfMissing } from '../../src/core/git.js';
 import { jobDir as jobDirOf } from '../../src/core/paths.js';
 import { listProjects, registerProject } from '../../src/core/registry.js';
@@ -187,6 +189,88 @@ describe('plain-English confirmation workflow', () => {
     expect(await dispatchSlackAction(f.click(0, 0), f.d)).toMatchObject({ status: 'stale', lines: ['That confirmation expired. Ask again.'], close: true });
     expect(await dispatchSlackAction(f.click(1, 0), f.d)).toMatchObject({ status: 'done', close: true });
     expect(await readFile(join(job.jobDir, 'notes-round-1.md'), 'utf8')).toContain('Fix the header');
+  });
+
+  describe('spend limits and models', () => {
+    const settle = () => readFile(join(home, 'config.yaml'), 'utf8');
+    const intent = (i: object) => ({ kind: 'intent', intent: i }) as IntentClassification;
+
+    it('changes a limit only after the card is confirmed, keeps comments, then undoes it from a second card', async () => {
+      await project('p');
+      await writeFile(join(home, 'config.yaml'), '# Spending\nbudget:\n  defaultUsd: 10 # per job\nchat:\n  monthlyUsd: 5\n');
+      const f = fixture(intent({ intent: 'set_limit', limit: 'overall', amountUsd: 150 }));
+      await dispatchSlackAction(f.mention('set the monthly cap to 150'), f.d);
+      expect(f.sent[0]!.text).toContain('Change the overall monthly cap from no cap to $150.00.');
+      expect(f.sent[0]!.text).toContain('At the cap, running builds pause');
+      expect(await settle()).not.toContain('monthlyUsd: 150'); // nothing changes before the tap
+      expect(await dispatchSlackAction(f.click(0, 0), f.d)).toMatchObject({ status: 'done', lines: [expect.stringContaining('Done. It applies from the next run.')] });
+      expect(await settle()).toContain('# Spending');
+      expect(await settle()).toContain('defaultUsd: 10 # per job');
+      expect((await loadAntonConfig(home)).budget?.monthlyUsd).toBe(150);
+
+      f.classify.mockResolvedValue(intent({ intent: 'undo_setting' }));
+      await dispatchSlackAction(f.mention('undo that'), f.d);
+      expect(f.sent[1]!.text).toContain('Undo the latest setting change (set_limit).');
+      expect((await dispatchSlackAction(f.click(1, 0), f.d)).status).toBe('done');
+      expect((await loadAntonConfig(home)).budget?.monthlyUsd).toBeUndefined();
+    });
+
+    it('a card is stale when the config was edited by hand after it was shown', async () => {
+      await project('p');
+      await writeFile(join(home, 'config.yaml'), 'chat:\n  monthlyUsd: 5\n');
+      const f = fixture(intent({ intent: 'set_limit', limit: 'chat', amountUsd: 12 }));
+      await dispatchSlackAction(f.mention('raise the chat pool to 12'), f.d);
+      await writeFile(join(home, 'config.yaml'), 'chat:\n  monthlyUsd: 7\n');
+      const r = await dispatchSlackAction(f.click(0, 0), f.d);
+      expect(r.status).toBe('stale');
+      expect((await loadAntonConfig(home)).chat?.monthlyUsd).toBe(7);
+    });
+
+    it('previews a model change with its effect, and accepts a family name', async () => {
+      await project('p');
+      const f = fixture(intent({ intent: 'set_model', role: 'qa', model: 'haiku' }));
+      await dispatchSlackAction(f.mention('put QA on haiku'), f.d);
+      expect(f.sent[0]!.text).toContain('Change qa from claude-sonnet-5-5 (medium) to claude-haiku-5-5 (medium).');
+      expect(f.sent[0]!.text).toContain('Haiku: much cheaper, less careful on long or tricky work.');
+      await dispatchSlackAction(f.click(0, 0), f.d);
+      expect((await loadAntonConfig(home)).models?.roles?.qa).toEqual({ model: 'claude-haiku-5-5' });
+    });
+
+    it('refuses an unpriced model, an out-of-range amount and an unchanged value without a card', async () => {
+      await project('p');
+      const f = fixture(intent({ intent: 'set_model', role: 'qa', model: 'gpt-9' }));
+      await dispatchSlackAction(f.mention('put QA on gpt-9'), f.d);
+      f.classify.mockResolvedValue(intent({ intent: 'set_limit', limit: 'job_default', amountUsd: 0.1 }));
+      await dispatchSlackAction(f.mention('set the job budget to 10 cents'), f.d);
+      f.classify.mockResolvedValue(intent({ intent: 'set_preset', preset: 'balanced' }));
+      await dispatchSlackAction(f.mention('use the balanced preset'), f.d);
+      expect(f.sent.map((m) => m.text)).toEqual([
+        expect.stringContaining('gpt-9 has no verified price'),
+        expect.stringContaining('the default job budget must be between $0.50 and $500.00'),
+        expect.stringContaining('The balanced preset is already in use.'),
+      ]);
+      expect(f.sent.every((m) => !m.blocks?.some((b) => JSON.stringify(b).includes('Confirm')))).toBe(true);
+    });
+
+    it('answers spend questions and shows history without a card', async () => {
+      await project('p');
+      await recordSpend({ id: 's1', at: new Date().toISOString(), source: 'build', project: 'p', role: 'backend', usd: 2.5 }, home);
+      const f = fixture(intent({ intent: 'spend_query' }));
+      await dispatchSlackAction(f.mention('what did we spend?'), f.d);
+      expect(f.sent[0]!.text).toContain('$2.50 this month');
+      expect(f.sent[0]!.text).toContain('By project: p $2.50');
+      f.classify.mockResolvedValue(intent({ intent: 'settings_history' }));
+      await dispatchSlackAction(f.mention('what changed?'), f.d);
+      expect(f.sent[1]!.text).toBe('No setting changes recorded yet.');
+    });
+
+    it('only the owner can reach settings', async () => {
+      await project('p');
+      const f = fixture(intent({ intent: 'set_limit', limit: 'chat', amountUsd: 20 }));
+      await dispatchSlackAction(f.mention('set chat to 20', member), f.d);
+      expect(f.sent).toHaveLength(0);
+      expect(f.classify).not.toHaveBeenCalled();
+    });
   });
 
   it('edits notes through a fresh preview and confirms the edited operation', async () => {
