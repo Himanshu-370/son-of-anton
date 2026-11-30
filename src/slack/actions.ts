@@ -852,7 +852,8 @@ const lookupJobThread = (deps: DispatchDeps) => deps.jobForThread ?? (async (cha
   return jobForThread({ config: deps.config, home: deps.home }, channel, thread);
 });
 
-const INTENT_HELP = 'Ask me to show progress or explain a project, start a project or change, answer spec questions, '
+const INTENT_HELP = 'Factory-wide requests (projects, spend, models, limits) work in #anton, where you do not need to @mention me. '
+  + 'Ask me to show progress or explain a project, start a project or change, answer spec questions, '
   + 'review a spec or delivery, resume, stop or abandon a job, accept a risk, show pending lessons, ask what was spent, '
   + 'change a spending limit, a role’s model or the model preset, show recent setting changes, or undo the last one. I’ll ask you to confirm changes.';
 const PAUSED_REASONS: Record<IntentUnavailableReason, string> = {
@@ -869,7 +870,11 @@ async function ownerIntentRoute(a: MessageAction, deps: DispatchDeps, home: stri
   if (roleBots.has(a.actor.userId)) return undefined;
   const mentionsPm = a.mentions?.find((id) => roleBots.has(id)) === config.roles.pm.botUserId;
   if (a.eventType === 'app_mention' && !mentionsPm) return undefined;
-  if (!threadTs && !dm && !mentionsPm) return undefined;
+  // #anton is the control room: the Owner's top-level messages there are requests, with no @mention needed.
+  // A message that names someone else (another role or a person) is for them, not for the router.
+  const control = channelId === config.channelId;
+  const toRouter = mentionsPm || (control && !threadTs && (a.mentions ?? []).every((id) => id === config.roles.pm.botUserId));
+  if (!threadTs && !dm && !toRouter) return undefined;
   if (threadTs && !answersThePm(a, config)) return undefined;
   const channelProject = dm || channelId === config.channelId ? undefined : await lookupProject(deps)(channelId);
   if (!dm && channelId !== config.channelId && !channelProject) return undefined;
@@ -939,7 +944,7 @@ async function ownerIntentRoute(a: MessageAction, deps: DispatchDeps, home: stri
   let resolution: IntentResolution;
   const { resolveIntent } = await import('./intents.js');
   const resolve = (intent: Intent, project = contextProject) =>
-    resolveIntent(intent, { projects, channelProject: project, home, listTags: deps.jobs.listTags });
+    resolveIntent(intent, { projects, channelProject: project, inProjectChannel: !!channelProject, home, listTags: deps.jobs.listTags });
   if (classification.kind === 'intent') {
     resolution = await resolve(classification.intent);
   } else {
