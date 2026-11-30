@@ -5,6 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { readRegularFile, writeFileAtomic } from './atomic.js';
 import { budgetSettings, loadAntonConfig } from './anton-config.js';
+import { monthlyCapRefusal } from './spend-log.js';
+import { completeTrialJob } from './trial.js';
 import { allowanceUsage, stageGroup, usd } from './budget.js';
 import { AREA_ORDER } from './config.js';
 import { commitAll, currentBranch, isClean, listTags as defaultListTags, switchBranch, tagHead } from './git.js';
@@ -359,6 +361,7 @@ export async function approveJob(target: ActionTarget, d: JobActionDeps): Promis
           await switchBackFromJob(d, job.repo, job.state);
         } finally {
           await submitRetro(job, 'approved', { ...d.retro, out: d.out });
+        await completeTrialJob({ project: job.name, jobId: job.state.jobId }).then((line) => line && d.out(line), () => undefined);
         }
       },
     }, d);
@@ -444,6 +447,8 @@ async function planResume(job: LoadedJob, opts: ResumeOptions, d: Pick<JobAction
     return undefined;
   }
   const { budget } = opts;
+  const capRefusal = opts.acceptAsIs ? undefined : await monthlyCapRefusal();
+  if (capRefusal) return void d.err(capRefusal);
   // Delivering costs nothing, so accept-as-is needs no extra budget.
   if (paused && state.pauseReason === 'budget_cap' && budget === undefined && !opts.acceptAsIs) {
     d.err(`Budget cap reached (${usd(state.spentUsd)} of ${usd(state.budgetUsd)} spent). Resume with: anton resume ${project} --budget <usd>`);
@@ -504,6 +509,7 @@ export async function abandonJob(target: ActionTarget, d: JobActionDeps): Promis
         await switchBackFromJob(d, job.repo, job.state);
       } finally {
         await submitRetro(job, 'abandoned', { ...d.retro, out: d.out });
+        await completeTrialJob({ project: job.name, jobId: job.state.jobId }).then((line) => line && d.out(line), () => undefined);
       }
     },
   }, d);

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { intentSchema, resolveIntent } from '../../src/slack/intents.js';
+import { intentDescriptions, intentSchema, resolveIntent } from '../../src/slack/intents.js';
 import type { LoadedJob } from '../../src/core/job-actions.js';
 
 const job = {
@@ -16,6 +16,24 @@ async function fixtureJob() {
   await mkdir(join(repo, '.anton'));
   return { ...job, repo };
 }
+describe('settings intents in the router schema', () => {
+  it('are offered to the router with their own fields only', () => {
+    expect(intentDescriptions).toContain('- set_limit:');
+    expect(intentDescriptions).toContain('- set_model:');
+    expect(intentSchema.safeParse({ intent: 'set_limit', limit: 'overall', amountUsd: 150 }).success).toBe(true);
+    expect(intentSchema.safeParse({ intent: 'set_model', role: 'qa', model: 'haiku', effort: 'low' }).success).toBe(true);
+    // A field from another intent, a bad role and an absurd amount are all refused before any preview.
+    expect(intentSchema.safeParse({ intent: 'set_limit', limit: 'overall', model: 'haiku' }).success).toBe(false);
+    expect(intentSchema.safeParse({ intent: 'set_model', role: 'ceo' }).success).toBe(false);
+    expect(intentSchema.safeParse({ intent: 'set_limit', limit: 'overall', amountUsd: 1_000_000 }).success).toBe(false);
+  });
+
+  it('need no registered project, and a made-up project name for a spend question is refused', async () => {
+    expect(await resolveIntent({ intent: 'settings_history' }, { projects: [] })).toEqual({ kind: 'read-only', intent: 'settings_history' });
+    expect(await resolveIntent({ intent: 'spend_query', project: 'nope' }, context)).toEqual({ kind: 'refused', text: 'There is no registered project named nope.' });
+  });
+});
+
 describe('intent resolution', () => {
   it('asks for a project when multiple match and refuses a made-up name', async () => {
     expect(await resolveIntent({ intent: 'stop' }, context)).toMatchObject({ kind: 'clarification' });

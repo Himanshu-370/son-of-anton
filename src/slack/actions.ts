@@ -25,6 +25,8 @@ import { jobId as jobIdSchema, projectId as projectIdSchema } from './events.js'
 import { sanitizeSlackText } from './inbound.js';
 import type { SpecRoundDeps } from '../core/spec-continuation.js';
 import { cardModal, renderConfirmReview, renderReview, type ModalKind, type ModalView } from './views.js';
+import { applySettingsChange, readSettingsHistory, SettingsConflict, type SettingEdit } from '../core/settings-history.js';
+import { settingsHistoryText, spendAnswer, type SettingOperation } from './settings-intents.js';
 import { claimIntentThreadReply, completeIntentThreadClarification, registerIntentThread, updateIntentThreadProject } from './intent-threads.js';
 import type { classifyIntent, IntentProjectFact, IntentUnavailableReason } from './intent-router.js';
 import type { Intent, IntentResolution } from './intents.js';
@@ -81,7 +83,8 @@ export type Operation =
   | { kind: 'start'; mode: 'new' | 'change'; project?: string; description: string }
   | { kind: 'spec-answer'; target: ActionTarget; round: number; answers: string[] }
   | { kind: 'spec-revise'; target: ActionTarget; notes: string }
-  | { kind: 'spec-retry'; target: ActionTarget };
+  | { kind: 'spec-retry'; target: ActionTarget }
+  | SettingOperation;
 
 export const NOTES_LIMIT = 4000;
 export const REASON_LIMIT = 500;
@@ -109,6 +112,11 @@ const operationSchema = z.union([
   z.strictObject({ kind: z.literal('resume'), target: targetSchema, budget: positive.optional(), acceptAsIs: z.boolean().optional() }),
   z.strictObject({ kind: z.literal('accept-risk'), target: targetSchema, findingId: z.string().regex(/^SEC-[A-Za-z0-9-]{1,40}$/), reason: z.string().min(1).max(REASON_LIMIT) }),
   z.strictObject({ kind: z.literal('spec-answer'), target: targetSchema, round: z.number().int().positive(), answers: z.array(z.string().min(1).max(ANSWER_LIMIT)).min(1).max(20) }),
+  z.strictObject({
+    kind: z.literal('setting'), intent: z.string().max(40), expectedHash: z.string().max(128), summary: z.string().max(400), effects: z.string().max(900),
+    edits: z.array(z.strictObject({ path: z.array(z.string().max(60)).min(1).max(6), value: z.json().optional() })).min(1).max(5),
+  }),
+  z.strictObject({ kind: z.literal('undo-setting'), undoId: z.string().max(64), expectedHash: z.string().max(128), summary: z.string().max(400), effects: z.string().max(900) }),
 ]);
 const confirmationPayload = z.strictObject({
   operation: operationSchema,
@@ -537,6 +545,7 @@ async function specTurnDigest(project: string, jobId: string, home: string): Pro
 
 async function confirmationCurrent(payload: ConfirmationPayload, deps: DispatchDeps, home: string): Promise<boolean> {
   const op = payload.operation;
+  if (op.kind === 'setting' || op.kind === 'undo-setting') return op.expectedHash === (await readSettingsHistory(home)).hash;
   const target = 'target' in op ? op.target : payload.startTarget;
   if (target && !await isCurrent(target, deps.jobs.listTags)) return false;
   if (op.kind === 'start') {
@@ -608,7 +617,10 @@ async function postConfirmation(
   let notes: string | undefined;
   let offerAccept = false;
   let needsBudget = false;
-  if (op.kind === 'start') {
+  if (op.kind === 'setting' || op.kind === 'undo-setting') {
+    description = op.summary;
+    effects = op.effects;
+  } else if (op.kind === 'start') {
     description = op.mode === 'new' ? 'Start a new project.' : `Start a change for ${op.project}${target ? ` after job ${target.jobId}` : ''}.`;
     effects = `The PM starts the spec with a ${usd(payload.startBudget!)} job budget.`;
     notes = op.description;
@@ -841,7 +853,8 @@ const lookupJobThread = (deps: DispatchDeps) => deps.jobForThread ?? (async (cha
 });
 
 const INTENT_HELP = 'Ask me to show progress or explain a project, start a project or change, answer spec questions, '
-  + 'review a spec or delivery, resume, stop or abandon a job, accept a risk, or show pending lessons. I’ll ask you to confirm changes.';
+  + 'review a spec or delivery, resume, stop or abandon a job, accept a risk, show pending lessons, ask what was spent, '
+  + 'change a spending limit, a role’s model or the model preset, show recent setting changes, or undo the last one. I’ll ask you to confirm changes.';
 const PAUSED_REASONS: Record<IntentUnavailableReason, string> = {
   missing_key: 'no API key', input_too_large: 'the message is too long', budget: 'chat budget unavailable',
   provider_error: 'model request failed', missing_price: 'model pricing unavailable', router_error: 'router unavailable',
@@ -977,6 +990,10 @@ async function ownerIntentRoute(a: MessageAction, deps: DispatchDeps, home: stri
   if (resolution.kind === 'read-only') {
     await promote(resolution.project ?? contextProject);
     if (resolution.intent === 'help') return send(INTENT_HELP);
+    if (resolution.intent === 'settings_history') return send(await settingsHistoryText(home));
+    if (resolution.intent === 'spend_query') {
+      return send(await spendAnswer(home, new Date((deps.intentNow ?? Date.now)()), { project: resolution.project, role: resolution.role }));
+    }
     if (resolution.intent === 'status') return send(withFallback((await statusLines(resolution.project)).join('\n')));
     if (resolution.intent === 'lessons') return postIntentLessons(a, binding.threadTs, contextProject, deps, home);
     const project = resolution.project;
@@ -989,7 +1006,7 @@ async function ownerIntentRoute(a: MessageAction, deps: DispatchDeps, home: stri
 
   const { operation, target: startTarget } = resolution;
   if (operation.kind === 'lesson') return result('refused', 'Open the lesson card to decide.');
-  const project = 'target' in operation ? operation.target.project : operation.project;
+  const project = 'target' in operation ? operation.target.project : 'project' in operation ? operation.project : undefined;
   const opSecrets = await previewSecrets(deps, project);
   switch (operation.kind) {
     case 'start': operation.description = safePreviewText(operation.description, opSecrets, DESCRIPTION_LIMIT); break;
@@ -1120,6 +1137,8 @@ async function stillPending(op: Exclude<Operation, { kind: 'status' }>, deps: Di
       return p !== undefined && proposalRevision(p) === op.proposal.revision;
     }
     if (op.kind === 'accept-risk') return true; // recording a risk is idempotent
+    // A setting change is guarded by the config hash: if it landed, the retry is refused as stale; if not, it is safe.
+    if (op.kind === 'setting' || op.kind === 'undo-setting') return true;
     // A paid PM turn whose outcome is unknown is never repeated automatically.
     if (op.kind === 'start' || op.kind === 'spec-retry') return false;
     if (op.kind === 'spec-answer') {
@@ -1227,6 +1246,19 @@ async function run(op: Exclude<Operation, { kind: 'status' }>, deps: DispatchDep
       case 'plugin': return result('done', `To add it, run on the Mac: anton plugins add ${clean(r.plugin)}`);
       case 'stale': return result('stale', 'That proposal changed or was already decided.');
       case 'failed': return result('refused', `Not added: ${clean(r.message)}`);
+    }
+  }
+  if (op.kind === 'setting' || op.kind === 'undo-setting') {
+    try {
+      const entry = await applySettingsChange(op.kind === 'undo-setting'
+        ? { expectedHash: op.expectedHash, undoId: op.undoId }
+        : { expectedHash: op.expectedHash, intent: op.intent, edits: op.edits as SettingEdit[] }, home);
+      if (!entry) return result('done', 'Nothing needed changing.');
+      const undo = op.kind === 'undo-setting' ? ' Say "undo that" to put it back.' : ' Say "undo that" to revert it.';
+      return result('done', `${op.summary} Done. It applies from the next run.${undo}`);
+    } catch (e) {
+      if (e instanceof SettingsConflict) return result('stale', 'The settings changed since this card was shown. Nothing was changed. Ask again.');
+      throw e;
     }
   }
   const lines: string[] = [];

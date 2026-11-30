@@ -2,11 +2,14 @@ import { z } from 'zod';
 import { NoJobs } from '../core/job.js';
 import { checkpointRevision, loadJob, readJobFinding, resumeRunnerAvailable, stopTarget, targetOf, type ActionTarget, type LoadedJob } from '../core/job-actions.js';
 import { readSpecContinuation, specContinuationDigest, specStatus } from '../core/spec-continuation.js';
+import type { Role } from '../core/config.js';
+import { antonHome } from '../core/paths.js';
 import type { Stage } from '../core/state.js';
 import { ACTIVE_STAGES } from '../pipeline/runner.js';
 import { ANSWER_LIMIT, DESCRIPTION_LIMIT, NOTES_LIMIT, REASON_LIMIT, type Operation } from './actions.js';
 import { jobId, projectId } from './events.js';
 import { sanitizeSlackText } from './inbound.js';
+import { isSettingsIntent, resolveSettingsIntent, settingsFields, settingsRegistry } from './settings-intents.js';
 
 const fields = {
   project: projectId,
@@ -19,6 +22,7 @@ const fields = {
   reason: z.string().min(1).max(REASON_LIMIT),
   answers: z.array(z.string().min(1).max(ANSWER_LIMIT)).min(1).max(20),
   clarify: z.string().min(1).max(300),
+  ...settingsFields,
 };
 type Args = Partial<{ [K in keyof typeof fields]: z.infer<(typeof fields)[K]> }>;
 type Field = keyof Args;
@@ -97,6 +101,7 @@ export const intentRegistry = {
     required: { riskId: 'Which finding ID are you accepting?', reason: 'Why are you accepting that finding?' },
     toOperation: (target, args) => ({ kind: 'accept-risk', target, findingId: args.riskId!, reason: args.reason! }),
   }),
+  ...settingsRegistry,
 } satisfies Record<string, { description: string; fields: readonly Field[] } | (JobIntent & { fields: Field[] })>;
 
 const names = Object.keys(intentRegistry) as (keyof typeof intentRegistry)[];
@@ -121,8 +126,10 @@ export const intentSchema = z.strictObject({ intent: z.enum(names), ...optionalF
 
 export type Intent = z.infer<typeof intentSchema>;
 type ReadOnly = 'help' | 'lessons' | 'status' | 'question';
+type SettingsReadOnly = 'settings_history' | 'spend_query';
 export type IntentResolution =
   | { kind: 'read-only'; intent: ReadOnly; project?: string }
+  | { kind: 'read-only'; intent: SettingsReadOnly; project?: string; role?: Role }
   | { kind: 'operation'; operation: Exclude<Operation, { kind: 'status' }>; target?: ActionTarget; specTurn?: string }
   | { kind: 'clarification' | 'refused'; text: string };
 
@@ -152,6 +159,11 @@ export async function resolveIntent(value: Intent, context: IntentContext): Prom
   }
   if (intent === 'unclear') return clarify(args.clarify ?? 'What would you like the PM to do?');
   if (intent === 'help' || intent === 'lessons') return { kind: 'read-only', intent };
+  if (isSettingsIntent(intent)) {
+    if (args.project && !context.projects.includes(args.project)) return refuse(`There is no registered project named ${args.project}.`);
+    const settings = await resolveSettingsIntent(intent, args, context.home ?? antonHome());
+    return settings.kind === 'operation' ? { kind: 'operation', operation: settings.operation } : settings;
+  }
   if (intent === 'start_new' || intent === 'start_change') {
     if (!args.description) return clarify('What work would you like to start?');
     if (intent === 'start_new') return { kind: 'operation', operation: { kind: 'start', mode: 'new', description: args.description } };

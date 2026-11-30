@@ -12,6 +12,10 @@ import { collectRetros } from '../../retro/run.js';
 import { classifyIntent } from '../../slack/intent-router.js';
 import { createInboundHandler } from '../../slack/inbound.js';
 import { startSlackService } from '../../slack/service.js';
+import { reconcileSpendOnce } from '../../slack/spend-migration.js';
+import { publishDueSpendNotices } from '../../slack/spend-notices.js';
+import { isRunning } from '../../core/lock.js';
+import { listProjects } from '../../core/registry.js';
 import { createSlackRuntime } from '../../slack/transport.js';
 import { slackSetupApi } from '../../slack/setup-api.js';
 import { guard, resolveDeps, type CliDeps } from '../deps.js';
@@ -59,6 +63,15 @@ export async function serveCommand(deps: CliDeps = {}): Promise<number> {
       d.err('Run anton slack setup before starting the Slack service.');
       return 1;
     }
+    // Before any Slack worker runs: bring this month's earlier spend into the host ledger once, so the cap counts it.
+    try {
+      const line = await reconcileSpendOnce({
+        home, now: new Date(), projects: await listProjects(), teamId: config.teamId, running: isRunning,
+      });
+      if (line) d.out(line);
+    } catch (e) {
+      d.err(`Monthly cap not active yet: spend could not be reconciled (${e instanceof Error ? e.message : String(e)}).`);
+    }
     // Sandbox runs of deliveries belong to this service: none outlives it, and leftovers from a crash go now.
     const preview = hostPreviewDeps(home);
     await cleanupAll(preview).catch(() => d.err('Could not remove earlier sandbox runs.'));
@@ -103,6 +116,7 @@ export async function serveCommand(deps: CliDeps = {}): Promise<number> {
         if (Date.now() >= reconcileAt) {
           await reconcileCheckpoints({ home, loadConfig: async () => config });
           await remindPendingSpecs({ home }).catch(() => undefined);
+          await publishDueSpendNotices(home).catch(() => undefined);
           const previewCheckAt = preview.now();
           const stopped = await expirePreviews((r) => isCurrent({
             project: r.project, jobId: r.jobId, stage: 'awaiting_final_review', revision: r.revision,

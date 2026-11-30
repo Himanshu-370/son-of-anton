@@ -1,8 +1,9 @@
 import type { Message, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/messages';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { markSpendReconciled, readSpendLog, recordSpend } from '../../src/core/spend-log.js';
 import { chatSpentUsd } from '../../src/slack/chat-budget.js';
 import { classifyIntent } from '../../src/slack/intent-router.js';
 
@@ -28,6 +29,25 @@ describe('classifyIntent', () => {
       expect(await chatSpentUsd(input.teamId, Date.now(), { home })).toBeCloseTo(0.00006, 10);
     },
   );
+
+  it('records the call in the host spend log as router spend', async () => {
+    const { deps, home } = await fixture();
+    await classifyIntent(input, deps);
+    const { entries } = await readSpendLog(home);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ source: 'router', model: 'claude-haiku-5-5', vendor: 'anthropic', tokens: { input: 500, output: 20 } });
+    expect(entries[0]!.usd).toBeCloseTo(0.00006, 10);
+  });
+
+  it('stops before the model call once the reconciled overall monthly cap is reached', async () => {
+    const { deps, send, home } = await fixture();
+    await writeFile(join(home, 'config.yaml'), 'budget:\n  monthlyUsd: 1\n');
+    await markSpendReconciled(new Date(), home);
+    await recordSpend({ id: 'spent', at: new Date().toISOString(), source: 'build', usd: 1 }, home);
+    expect(await classifyIntent(input, deps)).toEqual({ kind: 'unavailable', reason: 'budget' });
+    expect(send).not.toHaveBeenCalled();
+    expect(await chatSpentUsd(input.teamId, Date.now(), { home })).toBe(0); // the chat reservation was given back
+  });
 
   it('deduplicates simultaneous deliveries before the model call', async () => {
     const { deps, send } = await fixture();

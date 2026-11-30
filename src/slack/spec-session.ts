@@ -24,6 +24,9 @@ import type { SlackConfig } from './config.js';
 import { registeredProjects } from './reconcile.js';
 import { lessonOccurrenceJob, PAUSE_TEXT, publishMilestone, type Milestone } from './events.js';
 import { renderReview, type ReviewButton, type SlackBlock } from './views.js';
+import { readMonthlySpend } from '../core/spend-log.js';
+import { loadSpendHomeData } from './spend-home.js';
+import { spendNoticeText } from './spend-notices.js';
 
 /*
  * The spec conversation from Slack: start work, ask the PM's questions in the job thread, take the owner's
@@ -331,7 +334,9 @@ export async function composeSlackMessage(event: Milestone, deps: ComposeDeps): 
     ];
     const view = renderReview({ kind: 'paused', project: event.project, jobId: event.jobId }, {
       mention, title: PAUSE_TEXT[reason],
-      lines: [budget ? 'Resume with a higher budget, or abandon the job.' : 'Check the job on the Mac (anton status), then resume or abandon it.'],
+      lines: [reason === 'monthly_cap'
+        ? 'Raise the overall monthly cap (budget.monthlyUsd), then resume, or abandon the job.'
+        : budget ? 'Resume with a higher budget, or abandon the job.' : 'Check the job on the Mac (anton status), then resume or abandon it.'],
       buttons,
     });
     return { ...view, cards: tokens };
@@ -355,6 +360,14 @@ export async function composeSlackMessage(event: Milestone, deps: ComposeDeps): 
       lines: ['Retro output is untrusted until you accept it.'], sections,
     });
     return { ...view, cards: tokens };
+  }
+  if (event.kind === 'spend-warning' || event.kind === 'spend-summary' || event.kind === 'unusual-burn') {
+    const now = new Date();
+    const { settledUsd, reservedUsd } = await readMonthlySpend(now.toISOString().slice(0, 7), home);
+    const notice = spendNoticeText(event, await loadSpendHomeData(home, now), settledUsd + reservedUsd);
+    if (!notice) return undefined;
+    const job = event.scope === 'job' ? { project: event.project, jobId: event.jobId } : {};
+    return renderReview({ kind: 'spend', ...job }, { mention, ...notice });
   }
   return undefined;
 }
