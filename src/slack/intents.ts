@@ -155,6 +155,8 @@ export type IntentResolution =
 export type IntentContext = {
   projects: readonly string[];
   channelProject?: string;
+  /** True in a project's own channel, where factory-wide settings are not changed. */
+  inProjectChannel?: boolean;
   home?: string;
   loadJob?: typeof loadJob;
   listTags?: Parameters<typeof checkpointRevision>[1];
@@ -179,6 +181,10 @@ export async function resolveIntent(value: Intent, context: IntentContext): Prom
   if (intent === 'unclear') return clarify(args.clarify ?? 'What would you like the PM to do?');
   if (intent === 'help' || intent === 'lessons') return { kind: 'read-only', intent };
   if (isSettingsIntent(intent)) {
+    // Limits, models and presets belong to the whole factory, so they are changed in #anton or the DM, not in a project's channel.
+    if (context.inProjectChannel && !['spend_query'].includes(intent)) {
+      return refuse('Spend limits and models are changed in #anton (or in your DM with the PM), not in a project channel.');
+    }
     if (args.project && !context.projects.includes(args.project)) return refuse(`There is no registered project named ${args.project}.`);
     const settings = await resolveSettingsIntent(intent, args, context.home ?? antonHome());
     return settings.kind === 'operation' ? { kind: 'operation', operation: settings.operation } : settings;

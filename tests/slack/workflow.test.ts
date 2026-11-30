@@ -191,6 +191,68 @@ describe('plain-English confirmation workflow', () => {
     expect(await readFile(join(job.jobDir, 'notes-round-1.md'), 'utf8')).toContain('Fix the header');
   });
 
+  // A top-level message from the Owner, by default in #anton.
+  const say = (text: string, over: { channelId?: string; mentions?: string[]; actor?: typeof owner; threadTs?: string } = {}): Extract<SlackAction, { via: 'message' }> => ({
+    via: 'message', key: `event:EvCtl${++n}`, actor: over.actor ?? owner, eventType: 'message', mentions: over.mentions ?? [],
+    source: { role: 'pm', appId: PM_APP, channelId: over.channelId ?? config.channelId, messageTs: `1700000500.${String(n).padStart(6, '0')}`, ...(over.threadTs ? { threadTs: over.threadTs } : {}) }, text,
+  });
+
+  describe('#anton as the control room', () => {
+    const intent = (i: object) => ({ kind: 'intent', intent: i }) as IntentClassification;
+    it('answers the Owner\'s plain message in #anton with no @mention', async () => {
+      await project('p');
+      const f = fixture(intent({ intent: 'spend_query' }));
+      await dispatchSlackAction(say('what did we spend?'), f.d);
+      expect(f.classify).toHaveBeenCalledTimes(1);
+      expect(f.sent[0]!.channelId).toBe(config.channelId);
+      expect(f.sent[0]!.text).toContain('this month');
+    });
+
+    it('also works when the PM is mentioned there, and answers once even if Slack sends both events', async () => {
+      await project('p');
+      const f = fixture(intent({ intent: 'spend_query' }));
+      const first = say('what did we spend?', { mentions: [config.roles.pm.botUserId] });
+      await dispatchSlackAction(first, f.d);
+      await dispatchSlackAction({ ...first, key: `${first.key}-b`, eventType: 'app_mention' }, f.d);
+      expect(f.classify).toHaveBeenCalledTimes(1);
+      expect(f.sent).toHaveLength(1);
+    });
+
+    it('ignores a message in #anton that names another role or a person, and any message in a project channel with no mention', async () => {
+      await project('p');
+      const f = fixture(intent({ intent: 'spend_query' }));
+      await dispatchSlackAction(say('QA, is it passing?', { mentions: [config.roles.qa.botUserId] }), f.d);
+      await dispatchSlackAction(say('thanks <@U0FRIEND>', { mentions: ['U0FRIEND'] }), f.d);
+      await dispatchSlackAction(say('what did we spend?', { channelId: PROJECT_CHANNEL }), f.d);
+      expect(f.classify).not.toHaveBeenCalled();
+      expect(f.sent).toHaveLength(0);
+    });
+
+    it('does not act for anyone but the Owner', async () => {
+      await project('p');
+      const f = fixture(intent({ intent: 'set_limit', limit: 'chat', amountUsd: 20 }));
+      await dispatchSlackAction(say('set chat to 20', { actor: member }), f.d);
+      expect(f.classify).not.toHaveBeenCalled();
+      expect(f.sent).toHaveLength(0);
+    });
+
+    it('sends a limit change made in a project channel to #anton and shows no card', async () => {
+      await project('p');
+      const f = fixture(intent({ intent: 'set_limit', limit: 'overall', amountUsd: 150 }));
+      await dispatchSlackAction(f.mention('set the monthly cap to 150'), f.d); // mentioned in the project channel
+      expect(f.sent).toHaveLength(1);
+      expect(f.sent[0]!.text).toContain('changed in #anton');
+      expect(f.sent[0]!.blocks?.some((b) => JSON.stringify(b).includes('Confirm'))).toBeFalsy();
+    });
+
+    it('still allows a spend question about the project from its own channel', async () => {
+      await project('p');
+      const f = fixture(intent({ intent: 'spend_query', project: 'p' }));
+      await dispatchSlackAction(f.mention('what did this project cost?'), f.d);
+      expect(f.sent[0]!.text).toContain('this month');
+    });
+  });
+
   describe('spend limits and models', () => {
     const settle = () => readFile(join(home, 'config.yaml'), 'utf8');
     const intent = (i: object) => ({ kind: 'intent', intent: i }) as IntentClassification;
@@ -199,7 +261,7 @@ describe('plain-English confirmation workflow', () => {
       await project('p');
       await writeFile(join(home, 'config.yaml'), '# Spending\nbudget:\n  defaultUsd: 10 # per job\nchat:\n  monthlyUsd: 5\n');
       const f = fixture(intent({ intent: 'set_limit', limit: 'overall', amountUsd: 150 }));
-      await dispatchSlackAction(f.mention('set the monthly cap to 150'), f.d);
+      await dispatchSlackAction(say('set the monthly cap to 150'), f.d);
       expect(f.sent[0]!.text).toContain('Change the overall monthly cap from no cap to $150.00.');
       expect(f.sent[0]!.text).toContain('At the cap, running builds pause');
       expect(await settle()).not.toContain('monthlyUsd: 150'); // nothing changes before the tap
@@ -209,7 +271,7 @@ describe('plain-English confirmation workflow', () => {
       expect((await loadAntonConfig(home)).budget?.monthlyUsd).toBe(150);
 
       f.classify.mockResolvedValue(intent({ intent: 'undo_setting' }));
-      await dispatchSlackAction(f.mention('undo that'), f.d);
+      await dispatchSlackAction(say('undo that'), f.d);
       expect(f.sent[1]!.text).toContain('Undo the latest setting change (set_limit).');
       expect((await dispatchSlackAction(f.click(1, 0), f.d)).status).toBe('done');
       expect((await loadAntonConfig(home)).budget?.monthlyUsd).toBeUndefined();
@@ -219,7 +281,7 @@ describe('plain-English confirmation workflow', () => {
       await project('p');
       await writeFile(join(home, 'config.yaml'), 'chat:\n  monthlyUsd: 5\n');
       const f = fixture(intent({ intent: 'set_limit', limit: 'chat', amountUsd: 12 }));
-      await dispatchSlackAction(f.mention('raise the chat pool to 12'), f.d);
+      await dispatchSlackAction(say('raise the chat pool to 12'), f.d);
       await writeFile(join(home, 'config.yaml'), 'chat:\n  monthlyUsd: 7\n');
       const r = await dispatchSlackAction(f.click(0, 0), f.d);
       expect(r.status).toBe('stale');
@@ -229,7 +291,7 @@ describe('plain-English confirmation workflow', () => {
     it('previews a model change with its effect, and accepts a family name', async () => {
       await project('p');
       const f = fixture(intent({ intent: 'set_model', role: 'qa', model: 'haiku' }));
-      await dispatchSlackAction(f.mention('put QA on haiku'), f.d);
+      await dispatchSlackAction(say('put QA on haiku'), f.d);
       expect(f.sent[0]!.text).toContain('Change qa from claude-sonnet-5-5 (medium) to claude-haiku-5-5 (medium).');
       expect(f.sent[0]!.text).toContain('Haiku: much cheaper, less careful on long or tricky work.');
       await dispatchSlackAction(f.click(0, 0), f.d);
@@ -239,11 +301,11 @@ describe('plain-English confirmation workflow', () => {
     it('refuses an unpriced model, an out-of-range amount and an unchanged value without a card', async () => {
       await project('p');
       const f = fixture(intent({ intent: 'set_model', role: 'qa', model: 'gpt-9' }));
-      await dispatchSlackAction(f.mention('put QA on gpt-9'), f.d);
+      await dispatchSlackAction(say('put QA on gpt-9'), f.d);
       f.classify.mockResolvedValue(intent({ intent: 'set_limit', limit: 'job_default', amountUsd: 0.1 }));
-      await dispatchSlackAction(f.mention('set the job budget to 10 cents'), f.d);
+      await dispatchSlackAction(say('set the job budget to 10 cents'), f.d);
       f.classify.mockResolvedValue(intent({ intent: 'set_preset', preset: 'balanced' }));
-      await dispatchSlackAction(f.mention('use the balanced preset'), f.d);
+      await dispatchSlackAction(say('use the balanced preset'), f.d);
       expect(f.sent.map((m) => m.text)).toEqual([
         expect.stringContaining('gpt-9 has no verified price'),
         expect.stringContaining('the default job budget must be between $0.50 and $500.00'),
@@ -256,18 +318,18 @@ describe('plain-English confirmation workflow', () => {
       await project('p');
       await recordSpend({ id: 's1', at: new Date().toISOString(), source: 'build', project: 'p', role: 'backend', usd: 2.5 }, home);
       const f = fixture(intent({ intent: 'spend_query' }));
-      await dispatchSlackAction(f.mention('what did we spend?'), f.d);
+      await dispatchSlackAction(say('what did we spend?'), f.d);
       expect(f.sent[0]!.text).toContain('$2.50 this month');
       expect(f.sent[0]!.text).toContain('By project: p $2.50');
       f.classify.mockResolvedValue(intent({ intent: 'settings_history' }));
-      await dispatchSlackAction(f.mention('what changed?'), f.d);
+      await dispatchSlackAction(say('what changed?'), f.d);
       expect(f.sent[1]!.text).toBe('No setting changes recorded yet.');
     });
 
     it('only the owner can reach settings', async () => {
       await project('p');
       const f = fixture(intent({ intent: 'set_limit', limit: 'chat', amountUsd: 20 }));
-      await dispatchSlackAction(f.mention('set chat to 20', member), f.d);
+      await dispatchSlackAction(say('set chat to 20', { actor: member }), f.d);
       expect(f.sent).toHaveLength(0);
       expect(f.classify).not.toHaveBeenCalled();
     });
