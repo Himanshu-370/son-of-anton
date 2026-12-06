@@ -32,7 +32,7 @@ export async function preflight(
   if (!env.ANTHROPIC_API_KEY) throw new PreflightError('ANTHROPIC_API_KEY is not set.');
 }
 
-function packageVersion(): string {
+export function packageVersion(): string {
   const pkgPath = fileURLToPath(new URL('../../package.json', import.meta.url));
   return (JSON.parse(readFileSync(pkgPath, 'utf8')) as { version: string }).version;
 }
