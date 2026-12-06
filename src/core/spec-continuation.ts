@@ -201,7 +201,8 @@ export async function finishSpec(
 ): Promise<{ kit: KitName; state: JobState }> {
   // The kit is picked here, not by the PM agent; the user can change the Kit: line at approval.
   const files = job.mode === 'change' ? await deps.listFiles(job.repoPath) : [];
-  const kit = selectKit(job.description, files).name as KitName;
+  // The PM's title and summary count too: "a tic-tac-toe game" is only known to be a browser app after the spec exists.
+  const kit = selectKit(`${job.description}\n${spec.title}\n${spec.summary}`, files).name as KitName;
   // History is a convenience: an unreadable file must not fail the spec stage.
   const history = await deps.readHistory().catch(() => []);
   const estimate = estimateCost(history, { kind: job.mode, kit, checks: spec.acceptanceChecks.length });
