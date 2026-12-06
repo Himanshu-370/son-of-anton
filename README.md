@@ -18,7 +18,7 @@ npm link              # puts `anton` on your PATH
 anton init            # checks your Mac, saves your API key to the Keychain, builds missing images, writes settings
 ```
 
-`anton init` is safe to run again: it skips what is done and repairs what is not. It leaves an existing `~/anton/config.yaml` alone. Use `anton init --yes` (with `ANTHROPIC_API_KEY` set) to accept every default without questions. When something stops working, run `anton doctor`: it checks Docker, the API key and credit, the images, the config, spend against your monthly cap, the Slack service and stuck jobs, and prints the fix for anything wrong.
+`anton init` is safe to run again: it skips what is done and repairs what is not. It leaves an existing `~/anton/config.yaml` alone. Use `anton init --yes` (with `ANTHROPIC_API_KEY` set) to accept every default without questions. When something stops working, run `anton doctor`: it checks Docker, the API key and credit, the images, the config, spend against your monthly cap, the Slack service, archived Slack channels and stuck jobs, and prints the fix for anything wrong.
 
 ## Commands
 
@@ -34,6 +34,7 @@ anton init            # checks your Mac, saves your API key to the Keychain, bui
 - `anton abandon <project>` gives up on the job and stops its container. For a change job it also switches the repo back to the branch you started from, if the repo is clean; if not, it prints the `git switch` command to run. The `anton/<jobId>` branch is kept.
 - `anton status [project]` shows stage, round, spend and pause reason.
 - `anton init [--yes] [--skip-smoke] [--no-slack]` sets anton up on a Mac (see Setup).
+- `anton cost` compares the model presets (models and prices) and shows what your past jobs really cost and this month's spend. Read-only.
 - `anton doctor [--json]` is a read-only health report; it exits 1 if a check fails. Its API-credit check sends one one-token request, which costs a fraction of a cent.
 - `anton logs [-f] <project>` shows the current stage's log; `-f` follows it.
 

@@ -11,6 +11,8 @@ import { isRunning } from '../core/lock.js';
 import { antonHome, jobDir } from '../core/paths.js';
 import { listProjects } from '../core/registry.js';
 import { activeMonthlyCap, readMonthlySpend } from '../core/spend-log.js';
+import { loadSlackConfig, loadSlackCredentials } from '../slack/config.js';
+import { slackSetupApi } from '../slack/setup-api.js';
 import { loadState } from '../core/state.js';
 import { packageVersion } from '../docker/container.js';
 import type { HealthDeps, KeyTest, ProjectHealth } from './checks.js';
@@ -93,6 +95,24 @@ export function hostHealthDeps(env: NodeJS.ProcessEnv = process.env, home = anto
       const raw = await readRegularFile(join(home, 'slack', 'service-health.json'));
       try {
         return raw ? (JSON.parse(raw) as { roles?: Record<string, string> }).roles : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    slackChannels: async () => {
+      try {
+        const [config, creds] = await Promise.all([loadSlackConfig(home), loadSlackCredentials(home)]);
+        const token = creds?.pm?.botToken;
+        if (!config || !token) return undefined;
+        // Project channels leave an outbox file named outbox-<team>-<channel>.json.
+        const fromOutbox = (await readdir(join(home, 'slack'))).flatMap((f) => /^outbox-[A-Z0-9]+-([CG][A-Z0-9]+)\.json$/.exec(f)?.[1] ?? []);
+        const ids = [...new Set([config.channelId, ...fromOutbox])];
+        const out: Array<{ id: string; archived: boolean }> = [];
+        for (const id of ids) {
+          const info = await slackSetupApi.channelInfo(token, id).catch(() => undefined);
+          if (info) out.push({ id, archived: info.isArchived });
+        }
+        return out;
       } catch {
         return undefined;
       }

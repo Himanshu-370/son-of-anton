@@ -6,6 +6,7 @@ import { budgetSettings, loadAntonConfig, type AntonConfig } from '../core/anton
 import { allowanceShareText, allowanceUsage, appendStageCost, appendStageUsage, recordCost, remainingUsd, stageGroup, usd } from '../core/budget.js';
 import { ROLE_MODELS, type Role } from '../core/config.js';
 import { activeMonthlyCap, debitSpendReservation, releaseSpendReservation, reserveSpendUpTo } from '../core/spend-log.js';
+import { projectIsRunning, sweepStaleBuildHolds } from '../core/spend-sweep.js';
 import { execIn } from '../docker/container.js';
 import { notify as defaultNotify } from '../core/notify.js';
 import { redact } from '../core/secrets.js';
@@ -180,6 +181,8 @@ export async function runAgent(
   // Hold the session budget in the host ledger before dispatch; near the monthly cap it shrinks to what is left.
   const spendSession = `build:${randomUUID()}`;
   const spendRole = Object.hasOwn(ROLE_MODELS, req.role) ? req.role as Role : undefined;
+  // Holds left by jobs that died with their process would otherwise count against the cap until month end.
+  await sweepStaleBuildHolds({ isProjectRunning: projectIsRunning }).catch(() => undefined);
   const hold = await reserveSpendUpTo({
     id: spendSession, at: new Date().toISOString(), source: 'build', project: ctx.project,
     jobId: ctx.state.jobId, stage: ctx.stage, role: spendRole, model: req.model, effort: req.effort,
