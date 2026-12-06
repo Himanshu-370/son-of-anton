@@ -12,6 +12,7 @@ function setup(over: { health?: Partial<HealthDeps>; init?: Partial<InitDeps>; i
   const calls: string[] = [];
   const health: HealthDeps = {
     platform: 'darwin', nodeVersion: '22.3.0', version: '0.1.0', freeDiskGb: async () => 50,
+    expectedImages: async () => undefined,
     exec: async (_c, args) => (args[0] === 'image' ? { ...ok, stdout: images } : ok),
     hasApiKey: async () => false, keyTest: async () => ({ ok: true }), loadConfig: async () => undefined,
     spend: async () => ({ settledUsd: 0, reservedUsd: 0 }), slackInstalled: async () => false, slackHealth: async () => undefined,

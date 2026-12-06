@@ -8,7 +8,7 @@ const health = (over: Partial<HealthDeps> = {}): HealthDeps => ({
   exec: async (_c, args) => (args[0] === 'image' ? { ...ok, stdout: 'anton/kit-fallback:0.1.0-a\nanton/kit-web:0.1.0-b' } : ok),
   hasApiKey: async () => true, keyTest: async () => ({ ok: true }), loadConfig: async () => undefined,
   spend: async () => ({ settledUsd: 1, reservedUsd: 0, capUsd: 10 }),
-  slackInstalled: async () => false, slackHealth: async () => undefined, slackChannels: async () => undefined, projects: async () => [],
+  expectedImages: async () => undefined, slackInstalled: async () => false, slackHealth: async () => undefined, slackChannels: async () => undefined, projects: async () => [],
   ...over,
 });
 const run = async (opts: { json?: boolean }, h: HealthDeps) => {

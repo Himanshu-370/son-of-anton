@@ -6,6 +6,8 @@ import type { ExecFn } from '../core/exec.js';
  * one-token API test in keyTest.
  */
 
+const KITS = ['fallback', 'web'] as const;
+
 export type Status = 'pass' | 'warn' | 'fail' | 'skip';
 export type CheckResult = { id: string; title: string; status: Status; message: string; fix?: string };
 type Outcome = Omit<CheckResult, 'id' | 'title'>;
@@ -30,6 +32,8 @@ export type HealthDeps = {
   freeDiskGb: () => Promise<number | undefined>;
   /** docker and launchctl; never a shell. */
   exec: ExecFn;
+  /** The exact image tags this checkout expects, or undefined when they cannot be computed (not staged). */
+  expectedImages: () => Promise<Record<(typeof KITS)[number], string> | undefined>;
   hasApiKey: () => Promise<boolean>;
   keyTest: () => Promise<KeyTest>;
   /** Throws with the reason when ~/anton/config.yaml cannot be used. */
@@ -100,8 +104,6 @@ export async function apiCreditCheck(d: HealthDeps): Promise<Outcome> {
   return classifyKeyTest(await d.keyTest());
 }
 
-const KITS = ['fallback', 'web'] as const;
-
 export async function imagesCheck(d: HealthDeps): Promise<Outcome> {
   let listing;
   try {
@@ -111,7 +113,9 @@ export async function imagesCheck(d: HealthDeps): Promise<Outcome> {
   }
   if (listing.exitCode !== 0) return { status: 'skip', message: 'Could not ask Docker for its images.' };
   const tags = listing.stdout.split('\n').map((l) => l.trim());
-  const missing = KITS.filter((k) => !tags.some((t) => t.startsWith(`anton/kit-${k}:${d.version}-`)));
+  // Exact tags include the content hash, so an image built from older files does not count as ready.
+  const expected = await d.expectedImages().catch(() => undefined);
+  const missing = KITS.filter((k) => expected ? !tags.includes(expected[k]) : !tags.some((t) => t.startsWith(`anton/kit-${k}:${d.version}-`)));
   if (missing.length === 0) return pass('Both kit images are ready.');
   const names = missing.join(' and ');
   return { status: 'fail', message: `The ${names} ${missing.length === 1 ? 'image is' : 'images are'} missing or out of date.`, fix: 'Run: anton init' };

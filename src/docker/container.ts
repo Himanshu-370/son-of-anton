@@ -84,22 +84,20 @@ async function assertStageCurrent(stageDir: string, agentDir: string): Promise<v
   }
 }
 
+type KitFiles = { name: string; dockerfile: string; base?: { name: string; dockerfile: string } };
+
 /**
  * Tag: `anton/kit-<name>:<version>-<hash>`. The content hash means a changed entry or Dockerfile
  * gets a new tag, so a stale image is never reused. A kit with a `base` builds on the base kit's
- * image (ensured first, passed as `--build-arg BASE`); its hash covers its Dockerfile plus the base
- * tag, and it has no `.stage/` of its own.
+ * image (its tag is computed first, passed as `--build-arg BASE`); its hash covers its Dockerfile plus the base
+ * tag, and it has no `.stage/` of its own. Reads files only; never builds or pulls.
  */
-export async function ensureImage(
-  kit: { name: string; dockerfile: string; base?: { name: string; dockerfile: string } },
-  exec: ExecFn = defaultExec,
-  opts: { agentDir?: string; registry?: string } = {},
-): Promise<string> {
+export async function kitImageTag(kit: KitFiles, opts: { agentDir?: string } = {}): Promise<{ tag: string; buildArgs: string[] }> {
   const context = dirname(kit.dockerfile);
   let hash: string;
   const buildArgs: string[] = [];
   if (kit.base) {
-    const baseTag = await ensureImage(kit.base, exec, opts);
+    const baseTag = (await kitImageTag(kit.base, opts)).tag;
     hash = createHash('sha256').update(await readFile(kit.dockerfile)).update('\0').update(baseTag).digest('hex').slice(0, 12);
     buildArgs.push('--build-arg', `BASE=${baseTag}`);
   } else {
@@ -109,7 +107,18 @@ export async function ensureImage(
     await assertStageCurrent(stageDir, opts.agentDir ?? DEFAULT_AGENT_DIR);
     hash = await kitContentHash(kit.dockerfile, stageDir);
   }
-  const tag = `anton/kit-${kit.name}:${packageVersion()}-${hash}`;
+  return { tag: `anton/kit-${kit.name}:${packageVersion()}-${hash}`, buildArgs };
+}
+
+/** Make the kit image exist locally: already there, else pulled from `opts.registry`, else built. Returns its tag. */
+export async function ensureImage(
+  kit: KitFiles,
+  exec: ExecFn = defaultExec,
+  opts: { agentDir?: string; registry?: string } = {},
+): Promise<string> {
+  if (kit.base) await ensureImage(kit.base, exec, opts);
+  const { tag, buildArgs } = await kitImageTag(kit, opts);
+  const context = dirname(kit.dockerfile);
   const have = await exec('docker', ['image', 'inspect', tag]);
   if (have.exitCode === 0) return tag;
   if (opts.registry) {
