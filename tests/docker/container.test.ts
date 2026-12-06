@@ -72,6 +72,29 @@ describe('ensureImage', () => {
     expect(calls[0].args).toEqual(['image', 'inspect', tag]);
   });
 
+  it('pulls the published image and tags it locally instead of building, when a registry is set', async () => {
+    const kit = await makeKit();
+    const { exec, calls } = fake(({ args }) => (args[0] === 'image' ? { exitCode: 1 } : {}));
+    const tag = await ensureImage({ name: 'node', dockerfile: kit.dockerfile }, exec, { agentDir: kit.agentDir, registry: 'ghcr.io/me' });
+    const remote = `ghcr.io/me/anton-kit-node:${tag.split(':')[1]}`;
+    expect(calls.map((c) => c.args.slice(0, 2))).toEqual([['image', 'inspect'], ['pull', remote], ['tag', remote]]);
+    expect(calls[2].args).toEqual(['tag', remote, tag]);
+  });
+
+  it('builds when the pull fails', async () => {
+    const kit = await makeKit();
+    const { exec, calls } = fake(({ args }) => (args[0] === 'image' || args[0] === 'pull' ? { exitCode: 1 } : {}));
+    await ensureImage({ name: 'node', dockerfile: kit.dockerfile }, exec, { agentDir: kit.agentDir, registry: 'ghcr.io/me' });
+    expect(calls.map((c) => c.args[0])).toEqual(['image', 'pull', 'build']);
+  });
+
+  it('never pulls without a registry', async () => {
+    const kit = await makeKit();
+    const { exec, calls } = fake(({ args }) => (args[0] === 'image' ? { exitCode: 1 } : {}));
+    await ensureImage({ name: 'node', dockerfile: kit.dockerfile }, exec, { agentDir: kit.agentDir });
+    expect(calls.map((c) => c.args[0])).toEqual(['image', 'build']);
+  });
+
   it('tag hash changes when a staged file or the Dockerfile changes, and is stable otherwise', async () => {
     const kit = await makeKit();
     const { exec } = fake();

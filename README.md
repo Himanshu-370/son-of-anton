@@ -18,7 +18,7 @@ npm link              # puts `anton` on your PATH
 anton init            # checks your Mac, saves your API key to the Keychain, builds missing images, writes settings
 ```
 
-`anton init` is safe to run again: it skips what is done and repairs what is not. It leaves an existing `~/anton/config.yaml` alone. Use `anton init --yes` (with `ANTHROPIC_API_KEY` set) to accept every default without questions. When something stops working, run `anton doctor`: it checks Docker, the API key and credit, the images, the config, spend against your monthly cap, the Slack service, archived Slack channels and stuck jobs, and prints the fix for anything wrong.
+`anton init` is safe to run again: it skips what is done and repairs what is not. It leaves an existing `~/anton/config.yaml` alone. Use `anton init --yes` (with `ANTHROPIC_API_KEY` set) to accept every default without questions. To skip the local Docker build, set `ANTON_IMAGE_REGISTRY=ghcr.io/<owner>` before `anton init`: it pulls the published kit images and builds only if the pull fails. Pushing a `v*` tag publishes them (`.github/workflows/publish-images.yml`). When something stops working, run `anton doctor`: it checks Docker, the API key and credit, the images, the config, spend against your monthly cap, the Slack service, archived Slack channels and stuck jobs, and prints the fix for anything wrong.
 
 ## Commands
 
