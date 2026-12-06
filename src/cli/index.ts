@@ -17,6 +17,8 @@ import { resumeCommand } from './commands/resume.js';
 import { pluginsAddCommand, pluginsListCommand, pluginsUpdateCommand } from './commands/plugins.js';
 import { secretsEditCommand } from './commands/secrets.js';
 import { runCommand } from './commands/run.js';
+import { doctorCommand } from './commands/doctor.js';
+import { initCommand } from './commands/init.js';
 import { statusCommand } from './commands/status.js';
 import { stopCommand } from './commands/stop.js';
 
@@ -116,6 +118,18 @@ export function buildProgram(deps: CliDeps = {}): Command {
     .description('Show stage, round, spend and pause reason for projects')
     .argument('[project]')
     .action(async (p: string | undefined) => exit(await statusCommand(p, deps)));
+  program
+    .command('init')
+    .description('Set up anton on this Mac: checks, API key, Docker images, settings')
+    .option('--yes', 'accept every default (needs ANTHROPIC_API_KEY set)')
+    .option('--skip-smoke', 'skip the free check that the Docker image starts')
+    .option('--no-slack', 'do not ask about Slack')
+    .action(async (o: { yes?: boolean; skipSmoke?: boolean; slack?: boolean }) => exit(await initCommand(o, deps)));
+  program
+    .command('doctor')
+    .description('Check that anton is healthy and say how to fix anything that is not')
+    .option('--json', 'print the results as JSON')
+    .action(async (o: { json?: boolean }) => exit(await doctorCommand(o, deps)));
   program
     .command('logs')
     .description("Show the current stage's log")
