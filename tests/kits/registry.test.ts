@@ -17,6 +17,11 @@ describe('kit registry', () => {
     expect(selectKit('a React dashboard', [])).toBe(webKit);
   });
 
+  it('the spec title and summary can reveal a web app the description did not', () => {
+    expect(selectKit('a tic-tac-toe game', [])).toBe(fallbackKit);
+    expect(selectKit('a tic-tac-toe game\nTic-Tac-Toe vs Computer (Browser)\nA game you play in the browser', [])).toBe(webKit);
+  });
+
   it('CLI description selects fallback', () => {
     expect(webKit.detect('A CLI that sums numbers', ['main.py', 'README.md'])).toBe(0);
     expect(fallbackKit.detect('anything', [])).toBe(0.1);

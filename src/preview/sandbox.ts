@@ -65,7 +65,9 @@ async function remove(container: string, deps: PreviewDeps): Promise<void> {
   if (!NAME.test(container)) throw new Error('Invalid preview container name.');
   const removed = await deps.exec('docker', ['rm', '-f', container]);
   if (removed.exitCode !== 0 && !removed.stderr.includes(`No such container: ${container}`)) {
-    throw new Error('Could not remove the sandbox container.');
+    // Docker's own reason, so a one-off failure is diagnosable. The Slack layer redacts secrets from error text.
+    const why = removed.stderr.replace(/\s+/g, ' ').trim().slice(0, 160);
+    throw new Error('Could not remove the sandbox container.' + (why ? ` Docker said: ${why}` : ''));
   }
 }
 

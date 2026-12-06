@@ -116,7 +116,7 @@ describe('sandbox runs', () => {
   it('keeps the preview recorded if Docker fails to stop it', async () => {
     await runPreview(input(cli), deps());
     const blocked = deps({ fail: ([, sub]) => sub === 'rm' ? { exitCode: 1, stderr: 'permission denied' } : undefined });
-    await expect(stopPreview('hello', blocked)).rejects.toThrow('Could not remove');
+    await expect(stopPreview('hello', blocked)).rejects.toThrow('Could not remove the sandbox container. Docker said: permission denied');
     expect(await runs()).toHaveLength(1);
     expect(await stopPreview('hello', deps())).toBe(true);
   });
