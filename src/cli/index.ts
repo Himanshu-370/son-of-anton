@@ -17,6 +17,7 @@ import { resumeCommand } from './commands/resume.js';
 import { pluginsAddCommand, pluginsListCommand, pluginsUpdateCommand } from './commands/plugins.js';
 import { secretsEditCommand } from './commands/secrets.js';
 import { runCommand } from './commands/run.js';
+import { costCommand } from './commands/cost.js';
 import { doctorCommand } from './commands/doctor.js';
 import { initCommand } from './commands/init.js';
 import { statusCommand } from './commands/status.js';
@@ -125,6 +126,10 @@ export function buildProgram(deps: CliDeps = {}): Command {
     .option('--skip-smoke', 'skip the free check that the Docker image starts')
     .option('--no-slack', 'do not ask about Slack')
     .action(async (o: { yes?: boolean; skipSmoke?: boolean; slack?: boolean }) => exit(await initCommand(o, deps)));
+  program
+    .command('cost')
+    .description('Show what each model preset uses and costs, and what your jobs have really cost')
+    .action(async () => exit(await costCommand(deps)));
   program
     .command('doctor')
     .description('Check that anton is healthy and say how to fix anything that is not')
