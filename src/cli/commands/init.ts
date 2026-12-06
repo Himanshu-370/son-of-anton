@@ -74,8 +74,10 @@ export function hostInitDeps(env: NodeJS.ProcessEnv = process.env): InitDeps {
       if (r.exitCode !== 0) throw new Error('Could not save the key to the macOS Keychain.');
     },
     buildImages: async () => {
-      await ensureImage(webKit);
-      await ensureImage(fallbackKit);
+      // ANTON_IMAGE_REGISTRY (for example ghcr.io/<owner>) makes init pull published images before building them.
+      const registry = env.ANTON_IMAGE_REGISTRY || undefined;
+      await ensureImage(webKit, undefined, { registry });
+      await ensureImage(fallbackKit, undefined, { registry });
     },
     configExists: () => stat(join(antonHome(), 'config.yaml')).then(() => true, () => false),
     writeConfig: async (s) => { await writeInitConfig(s); },

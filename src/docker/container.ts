@@ -93,7 +93,7 @@ async function assertStageCurrent(stageDir: string, agentDir: string): Promise<v
 export async function ensureImage(
   kit: { name: string; dockerfile: string; base?: { name: string; dockerfile: string } },
   exec: ExecFn = defaultExec,
-  opts: { agentDir?: string } = {},
+  opts: { agentDir?: string; registry?: string } = {},
 ): Promise<string> {
   const context = dirname(kit.dockerfile);
   let hash: string;
@@ -112,6 +112,12 @@ export async function ensureImage(
   const tag = `anton/kit-${kit.name}:${packageVersion()}-${hash}`;
   const have = await exec('docker', ['image', 'inspect', tag]);
   if (have.exitCode === 0) return tag;
+  if (opts.registry) {
+    // Published images carry the same version-hash suffix, so a pulled image is the one this checkout would build.
+    const remote = `${opts.registry.replace(/\/$/, '')}/anton-kit-${kit.name}:${tag.split(':')[1]}`;
+    const pulled = await exec('docker', ['pull', remote]);
+    if (pulled.exitCode === 0 && (await exec('docker', ['tag', remote, tag])).exitCode === 0) return tag;
+  }
   const build = await exec('docker', ['build', '-t', tag, '-f', kit.dockerfile, ...buildArgs, context]);
   if (build.exitCode !== 0) {
     throw new Error(`docker build failed for ${tag}: ${build.stderr.trim()}`);

@@ -1,0 +1,30 @@
+# Publishes the kit images to GHCR when a version tag is pushed. Uses the built-in GITHUB_TOKEN; no other secrets.
+# Users opt in by setting ANTON_IMAGE_REGISTRY=ghcr.io/<owner> before `anton init`, which then pulls instead of building.
+name: publish-images
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+  packages: write
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run build:image
+      - name: Push images
+        env:
+          REGISTRY: ghcr.io/${{ github.repository_owner }}
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          owner=$(echo "$REGISTRY" | tr '[:upper:]' '[:lower:]')
+          docker image ls --format '{{.Repository}}:{{.Tag}}' | grep '^anton/kit-' | while read -r local; do
+            name=${local#anton/kit-}
+            remote="$owner/anton-kit-$name"
+            docker tag "$local" "$remote"
+            docker push "$remote"
+          done
