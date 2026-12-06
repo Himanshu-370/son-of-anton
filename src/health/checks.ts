@@ -132,12 +132,12 @@ export async function spendCheck(d: HealthDeps): Promise<Outcome> {
   if (settledUsd + reservedUsd >= capUsd) {
     return {
       status: 'fail',
-      message: `Running jobs hold ${money(reservedUsd)} of your ${money(capUsd)} monthly cap, so new jobs are blocked even though you have spent only ${money(settledUsd)}.`,
+      message: `${money(reservedUsd)} of your ${money(capUsd)} monthly cap is held for jobs in progress or interrupted, so new jobs are blocked even though you have spent only ${money(settledUsd)}.`,
       fix: raise,
     };
   }
   if (settledUsd + reservedUsd >= capUsd * 0.8) {
-    return { status: 'warn', message: `You have used ${money(settledUsd + reservedUsd)} of your ${money(capUsd)} monthly cap, including holds for running jobs.` };
+    return { status: 'warn', message: `You have used ${money(settledUsd + reservedUsd)} of your ${money(capUsd)} monthly cap, including money held for jobs that are running or were interrupted.` };
   }
   return pass(`${money(settledUsd)} spent of your ${money(capUsd)} monthly cap.`);
 }
