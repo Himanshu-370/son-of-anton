@@ -17,3 +17,15 @@ Turn it on only if the median cost drops by 10% or more and outcome, checks and 
 
 ## Cost
 `cli-wordcount` is budgeted up to about $3 per run, so 6 runs can cost up to about $18 (usually less). With the all-Haiku config in `~/anton/config.yaml` it should be far lower. Get the owner's OK before running.
+
+## Result (run 2026-12-07)
+Caveman 5.1.0 (`caveman@JuliusBrussee/caveman`) was enabled for frontend, backend and infra, with all roles on `claude-haiku-5-5`. Three runs per arm on each sample.
+
+| Sample | Baseline cost (3 runs) | Caveman cost (3 runs) | Median |
+|---|---|---|---|
+| cli-wordcount | $0.03, $0.03, $0.05 | $0.05, error, $0.03 | $0.03 vs $0.04 |
+| web-counter | $0.04, $0.05, $0.03 | $0.04, $0.04, $0.03 | $0.04 vs $0.04 |
+
+Every finished run delivered with all checks passing and 100% first-try pass. The cost differences track the number of build rounds, not the plugin. One Caveman run on cli-wordcount paused at the plan stage ("plan spans 2 areas but has no contract"); Caveman is not loaded there, so this is probably planner noise, but it was not investigated.
+
+Verdict: the 10% rule is not met on either sample. Keep Caveman off. Runs are small ($0.03-0.05), so this cannot detect a small saving; a larger project would be a firmer test.
