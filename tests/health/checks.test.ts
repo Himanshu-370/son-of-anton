@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   apiCreditCheck, apiKeyCheck, classifyKeyTest, configCheck, dockerCheck, formatReport, imagesCheck,
-  machineCheck, projectsCheck, runChecks, slackServiceCheck, spendCheck, type HealthDeps,
+  machineCheck, projectsCheck, runChecks, slackChannelsCheck, slackServiceCheck, spendCheck, type HealthDeps,
 } from '../../src/health/checks.js';
 
 const ok = { exitCode: 0, stdout: '', stderr: '' };
@@ -17,6 +17,7 @@ const base = (over: Partial<HealthDeps> = {}): HealthDeps => ({
   spend: async () => ({ settledUsd: 1, reservedUsd: 0, capUsd: 10 }),
   slackInstalled: async () => true,
   slackHealth: async () => ({ pm: 'connected' }),
+  slackChannels: async () => [{ id: 'C1', archived: false }],
   projects: async () => [],
   ...over,
 });
@@ -174,6 +175,24 @@ describe('slackServiceCheck', () => {
   });
 });
 
+describe('slackChannelsCheck', () => {
+  it('is skipped when Slack is not set up', async () => {
+    expect((await slackChannelsCheck(base({ slackInstalled: async () => false }))).status).toBe('skip');
+  });
+  it('is skipped when the channels cannot be read', async () => {
+    expect((await slackChannelsCheck(base({ slackChannels: async () => undefined }))).status).toBe('skip');
+  });
+  it('passes when no channel is archived', async () => {
+    expect((await slackChannelsCheck(base())).status).toBe('pass');
+  });
+  it('fails and names an archived channel, because Anton cannot post there', async () => {
+    const r = await slackChannelsCheck(base({ slackChannels: async () => [{ id: 'C1', archived: false }, { id: 'C9', archived: true }] }));
+    expect(r.status).toBe('fail');
+    expect(r.message).toBe('Slack channel C9 is archived, so Anton cannot post there.');
+    expect(r.fix).toMatch(/Unarchive/);
+  });
+});
+
 describe('projectsCheck', () => {
   it('is skipped when there are no projects', async () => {
     expect((await projectsCheck(base())).status).toBe('skip');
@@ -199,7 +218,7 @@ describe('projectsCheck', () => {
 describe('runChecks and formatReport', () => {
   it('runs every check and turns a check that throws into a failure, not a crash', async () => {
     const results = await runChecks(base({ loadConfig: async () => undefined, freeDiskGb: async () => { throw new Error('boom'); } }));
-    expect(results.map((r) => r.id)).toEqual(['machine', 'docker', 'api-key', 'api-credit', 'images', 'config', 'spend', 'slack', 'projects']);
+    expect(results.map((r) => r.id)).toEqual(['machine', 'docker', 'api-key', 'api-credit', 'images', 'config', 'spend', 'slack', 'slack-channels', 'projects']);
     expect(results.find((r) => r.id === 'machine')?.status).toBe('fail');
   });
   it('prints one line per check, the fix under it, and a summary', () => {

@@ -37,6 +37,8 @@ export type HealthDeps = {
   spend: () => Promise<{ settledUsd: number; reservedUsd: number; capUsd?: number }>;
   slackInstalled: () => Promise<boolean>;
   slackHealth: () => Promise<Record<string, string> | undefined>;
+  /** Slack channels Anton posts to, or undefined when they cannot be read. */
+  slackChannels: () => Promise<Array<{ id: string; archived: boolean }> | undefined>;
   projects: () => Promise<ProjectHealth[]>;
 };
 
@@ -160,6 +162,19 @@ export async function slackServiceCheck(d: HealthDeps): Promise<Outcome> {
   return pass('The Slack service is running.');
 }
 
+export async function slackChannelsCheck(d: HealthDeps): Promise<Outcome> {
+  if (!(await d.slackInstalled())) return { status: 'skip', message: 'Slack is not set up.' };
+  const channels = await d.slackChannels();
+  if (!channels) return { status: 'skip', message: 'Could not read the Slack channels.' };
+  const archived = channels.filter((c) => c.archived);
+  if (archived.length === 0) return pass('No archived channels.');
+  return {
+    status: 'fail',
+    message: archived.map((c) => `Slack channel ${c.id} is archived, so Anton cannot post there.`).join(' '),
+    fix: 'Unarchive the channel in Slack, or abandon its project: anton abandon <project>',
+  };
+}
+
 export async function projectsCheck(d: HealthDeps): Promise<Outcome> {
   const projects = await d.projects();
   if (projects.length === 0) return { status: 'skip', message: 'No projects yet.' };
@@ -187,6 +202,7 @@ const CHECKS: Array<[string, string, (d: HealthDeps) => Promise<Outcome>]> = [
   ['config', 'Config', configCheck],
   ['spend', 'Spend', spendCheck],
   ['slack', 'Slack service', slackServiceCheck],
+  ['slack-channels', 'Slack channels', slackChannelsCheck],
   ['projects', 'Projects', projectsCheck],
 ];
 
