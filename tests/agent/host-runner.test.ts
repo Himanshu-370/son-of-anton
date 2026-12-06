@@ -166,7 +166,24 @@ describe('runAgent', () => {
     await expect(runAgent(ctx, req, { spawn: () => f.child, notify: vi.fn() })).rejects.toThrow(
       'agent exited without a result (exit 3)',
     );
-    expect((await readMonthlySpend(new Date().toISOString().slice(0, 7))).reservedUsd).toBe(req.budgetUsd);
+    expect((await readMonthlySpend(new Date().toISOString().slice(0, 7))).reservedUsd).toBe(0);
+  });
+
+  it('gives the unused hold back when the session ends in an error event', async () => {
+    const f = fake([L({ type: 'cost', totalUsd: 0.2 }), L({ type: 'error', message: 'boom', totalUsd: 0.7, protocolVersion: 4 })]);
+    await expect(runAgent(ctx, req, { spawn: () => f.child, notify: vi.fn() })).rejects.toThrow(AgentError);
+    const spend = await readMonthlySpend(new Date().toISOString().slice(0, 7));
+    expect(spend.reservedUsd).toBe(0);
+    expect(spend.settledUsd).toBeCloseTo(0.7);
+  });
+
+  it('gives the unused hold back when the budget kill stops the session', async () => {
+    await setState({ budgetUsd: 1 });
+    const f = fake([L({ type: 'cost', totalUsd: 0.6 }), L({ type: 'cost', totalUsd: 1.1 })]);
+    await expect(runAgent(ctx, req, { spawn: () => f.child, notify: vi.fn() })).rejects.toBeInstanceOf(BudgetExceeded);
+    const spend = await readMonthlySpend(new Date().toISOString().slice(0, 7));
+    expect(spend.reservedUsd).toBe(0);
+    expect(spend.settledUsd).toBeCloseTo(1.1);
   });
 
   it('non-JSON lines are logged, not fatal; chunks split mid-line', async () => {

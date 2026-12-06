@@ -348,6 +348,11 @@ export async function runAgent(
       killed = true;
       child.kill('SIGTERM');
     }
+    // The session is over, so its unused hold must not keep blocking the monthly cap. Cost seen so far is already
+    // settled; only a small in-flight tail is unrecorded. Keep the hold if a debit failed (ledger state unknown).
+    if (!debitFailed) {
+      await bestEffort('spend.jsonl', async () => { await releaseSpendReservation(spendSession); });
+    }
     throw e;
   }
 }

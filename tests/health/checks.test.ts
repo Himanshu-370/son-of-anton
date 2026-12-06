@@ -140,7 +140,7 @@ describe('spendCheck', () => {
   it('explains a cap blocked by job holds, not by spend', async () => {
     const r = await spendCheck(base({ spend: async () => ({ settledUsd: 1.2, reservedUsd: 8.85, capUsd: 10 }) }));
     expect(r.status).toBe('fail');
-    expect(r.message).toBe('Running jobs hold $8.85 of your $10.00 monthly cap, so new jobs are blocked even though you have spent only $1.20.');
+    expect(r.message).toBe('$8.85 of your $10.00 monthly cap is held for jobs in progress or interrupted, so new jobs are blocked even though you have spent only $1.20.');
     expect(r.fix).toMatch(/budget\.monthlyUsd/);
   });
   it('says plainly when real spend reached the cap', async () => {
