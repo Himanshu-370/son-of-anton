@@ -82,7 +82,7 @@ export function hostInitDeps(env: NodeJS.ProcessEnv = process.env): InitDeps {
     configExists: () => stat(join(antonHome(), 'config.yaml')).then(() => true, () => false),
     writeConfig: async (s) => { await writeInitConfig(s); },
     runSmoke: async () => {
-      const tag = await ensureImage(fallbackKit);
+      const tag = await ensureImage(fallbackKit, undefined, { registry: env.ANTON_IMAGE_REGISTRY || undefined });
       return (await defaultExec('docker', ['run', '--rm', tag, 'node', '--version'])).exitCode === 0;
     },
     runSlackSetup: () => slackSetupCommand(),
