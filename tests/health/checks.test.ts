@@ -11,6 +11,7 @@ const base = (over: Partial<HealthDeps> = {}): HealthDeps => ({
   version: '0.1.0',
   freeDiskGb: async () => 50,
   exec: async () => ok,
+  expectedImages: async () => undefined,
   hasApiKey: async () => true,
   keyTest: async () => ({ ok: true }),
   loadConfig: async () => undefined,
@@ -114,6 +115,21 @@ describe('imagesCheck', () => {
   it('treats an image from another version as missing', async () => {
     const r = await imagesCheck(base({ exec: listing('anton/kit-fallback:0.0.9-aaa', 'anton/kit-web:0.0.9-bbb') }));
     expect(r.message).toBe('The fallback and web images are missing or out of date.');
+  });
+  it('with exact expected tags, an older image of the same version does not count', async () => {
+    const r = await imagesCheck(base({
+      exec: listing('anton/kit-fallback:0.1.0-old', 'anton/kit-web:0.1.0-old'),
+      expectedImages: async () => ({ fallback: 'anton/kit-fallback:0.1.0-new', web: 'anton/kit-web:0.1.0-new' }),
+    }));
+    expect(r.status).toBe('fail');
+    expect(r.message).toBe('The fallback and web images are missing or out of date.');
+  });
+  it('with exact expected tags, passes when both are present', async () => {
+    const r = await imagesCheck(base({
+      exec: listing('anton/kit-fallback:0.1.0-new', 'anton/kit-web:0.1.0-new'),
+      expectedImages: async () => ({ fallback: 'anton/kit-fallback:0.1.0-new', web: 'anton/kit-web:0.1.0-new' }),
+    }));
+    expect(r.status).toBe('pass');
   });
   it('is skipped when Docker cannot be asked', async () => {
     expect((await imagesCheck(base({ exec: async () => ({ exitCode: 1, stdout: '', stderr: 'down' }) }))).status).toBe('skip');

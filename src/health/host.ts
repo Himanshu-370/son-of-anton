@@ -14,7 +14,9 @@ import { activeMonthlyCap, readMonthlySpend } from '../core/spend-log.js';
 import { loadSlackConfig, loadSlackCredentials } from '../slack/config.js';
 import { slackSetupApi } from '../slack/setup-api.js';
 import { loadState } from '../core/state.js';
-import { packageVersion } from '../docker/container.js';
+import { kitImageTag, packageVersion } from '../docker/container.js';
+import { fallbackKit } from '../kits/fallback/index.js';
+import { webKit } from '../kits/web/index.js';
 import type { HealthDeps, KeyTest, ProjectHealth } from './checks.js';
 
 /** The real effects for `anton doctor` and `anton init`. */
@@ -82,6 +84,13 @@ export function hostHealthDeps(env: NodeJS.ProcessEnv = process.env, home = anto
       }
     },
     exec: defaultExec,
+    expectedImages: async () => {
+      try {
+        return { fallback: (await kitImageTag(fallbackKit)).tag, web: (await kitImageTag(webKit)).tag };
+      } catch {
+        return undefined;
+      }
+    },
     hasApiKey: async () => Boolean(env.ANTHROPIC_API_KEY) || keychainHasAnthropicKey({ env }),
     keyTest: () => testApiKey(env),
     loadConfig: async () => { await loadAntonConfig(home); },
