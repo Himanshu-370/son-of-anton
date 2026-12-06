@@ -95,6 +95,11 @@ export async function readSpendLog(home = antonHome()): Promise<{ entries: Spend
   return { entries: [...settled.values()], skipped };
 }
 
+/** Holds still open, with what is left of each. Read-only; used to find holds nothing owns any more. */
+export async function readOpenHolds(home = antonHome()): Promise<SpendEntry[]> {
+  return [...parseLog(await readRaw(home)).reserved.values()];
+}
+
 function monthlyTotals(log: ReturnType<typeof parseLog>, month: string) {
   const sum = (rows: Iterable<SpendEntry>) => {
     let total = 0;
