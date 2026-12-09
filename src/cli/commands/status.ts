@@ -1,4 +1,4 @@
-import { formatStatusTable, jobStatusRows } from '../../core/job-status.js';
+import { formatStatusTable, jobStatusRows } from '../../app/job-status.js';
 import { listProjects } from '../../core/registry.js';
 import { guard, resolveDeps, type CliDeps } from '../deps.js';
 

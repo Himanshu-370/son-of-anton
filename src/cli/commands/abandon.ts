@@ -1,4 +1,4 @@
-import { abandonJob, loadJob, targetOf } from '../../core/job-actions.js';
+import { abandonJob, loadJob, targetOf } from '../../app/job-actions.js';
 import { guard, resolveDeps, type CliDeps } from '../deps.js';
 
 /** `anton abandon <project>`: give up on the current job and stop its container. */

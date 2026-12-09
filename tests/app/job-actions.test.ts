@@ -9,7 +9,7 @@ import { loadState, saveState, type JobState } from '../../src/core/state.js';
 import { acquireLock, acquireStoppedRun, readRunLock, waitForLockFile } from '../../src/core/lock.js';
 import {
   abandonJob, acceptJobRisk, approveJob, interruptJob, isCurrent, resumeJob, stopJob, stopTarget, type ActionTarget, type JobActionDeps,
-} from '../../src/core/job-actions.js';
+} from '../../src/app/job-actions.js';
 
 let home: string;
 beforeEach(async () => {

@@ -4,20 +4,20 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { runAgent as RunAgent, StageCtx } from '../agent/host-runner.js';
 import { selectKit, type KitName } from '../kits/index.js';
-import { publishJobMilestone, type JobMilestone } from './milestones.js';
-import { specRevision } from './checked-file.js';
+import { publishJobMilestone, type JobMilestone } from '../core/milestones.js';
+import { specRevision } from '../core/checked-file.js';
 import {
   answersPrompt, FINAL_ROUND_NOTE, initialSpecPrompt, MAX_QUESTION_ROUNDS, specTurn, writeSpec,
   type SpecDoc, type SpecHooks, type SpecTurn,
 } from '../stages/spec.js';
-import { readRegularFile, writeFileAtomic } from './atomic.js';
-import { estimateCost, type HistoryEntry } from './history.js';
-import { currentJobId } from './job.js';
+import { readRegularFile, writeFileAtomic } from '../core/atomic.js';
+import { estimateCost, type HistoryEntry } from '../core/history.js';
+import { currentJobId } from '../core/job.js';
 import { withDecisionLock } from './job-actions.js';
-import { waitForLockFile } from './lock.js';
-import { antonHome } from './paths.js';
-import { loadSecrets, redact, secretsEnvFile } from './secrets.js';
-import { loadState, saveState, transition, type JobState } from './state.js';
+import { waitForLockFile } from '../core/lock.js';
+import { antonHome } from '../core/paths.js';
+import { loadSecrets, redact, secretsEnvFile } from '../core/secrets.js';
+import { loadState, saveState, transition, type JobState } from '../core/state.js';
 
 /*
  * The host-side spec continuation, shared by the CLI and Slack. One file per job under

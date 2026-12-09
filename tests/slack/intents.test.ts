@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { intentDescriptions, intentSchema, resolveIntent } from '../../src/slack/intents.js';
-import type { LoadedJob } from '../../src/core/job-actions.js';
+import type { LoadedJob } from '../../src/app/job-actions.js';
 
 const job = {
   name: 'todo', jobId: '1-init', state: { stage: 'build' },

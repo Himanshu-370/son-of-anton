@@ -1,5 +1,5 @@
-import { isCurrent } from '../../core/job-actions.js';
-import { readSpecContinuation, specContinuationDigest, specStatus } from '../../core/spec-continuation.js';
+import { isCurrent } from '../../app/job-actions.js';
+import { readSpecContinuation, specContinuationDigest, specStatus } from '../../app/spec-continuation.js';
 import type { Operation } from '../actions.js';
 import { ANSWER_LIMIT, DESCRIPTION_LIMIT, NOTES_LIMIT } from '../limits.js';
 import { reviseSlackSpec, retrySlackSpec, startSlackJob, submitSpecAnswers } from '../spec-session.js';

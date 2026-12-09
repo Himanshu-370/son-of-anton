@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { commitAll } from '../core/git.js';
 import { createChangeJob, createNewProject, currentJobId, NoJobs } from '../core/job.js';
-import { checkpointRevision, isCurrent, loadJob, preflightOr2, reopenSpec, type ActionTarget } from '../core/job-actions.js';
+import { checkpointRevision, isCurrent, loadJob, preflightOr2, reopenSpec, type ActionTarget } from '../app/job-actions.js';
 import { waitForLockFile } from '../core/lock.js';
 import { antonHome, jobDir as jobDirOf } from '../core/paths.js';
 import { getProject } from '../core/registry.js';
@@ -13,7 +13,7 @@ import { loadSecrets } from '../core/secrets.js';
 import {
   claimSpecRound, holderAlive, listSpecContinuations, markReminded, markTurnStopped, readSpecContinuation, runClaimedRound, runSpecRound,
   SPEC_REMINDER_MS, specStatus, type SpecJob, type SpecRoundConfirmation, type SpecRoundDeps, type SpecRoundResult,
-} from '../core/spec-continuation.js';
+} from '../app/spec-continuation.js';
 import { loadState } from '../core/state.js';
 import { readProposals, proposalRevision } from '../lessons/proposals.js';
 import { loadAcceptedRisks } from '../security/risks.js';

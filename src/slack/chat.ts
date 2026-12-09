@@ -7,8 +7,8 @@ import type { Message, MessageCreateParamsNonStreaming, ThinkingConfigParam } fr
 import { PRICES, type ModelPrice } from '../agent/pricing.js';
 import { chatSettings, loadAntonConfig } from '../core/anton-config.js';
 import { usd } from '../core/budget.js';
-import { loadJob } from '../core/job-actions.js';
-import { formatStatusTable, jobStatusRows } from '../core/job-status.js';
+import { loadJob } from '../app/job-actions.js';
+import { formatStatusTable, jobStatusRows } from '../app/job-status.js';
 import { antonHome } from '../core/paths.js';
 import { loadSecrets, redact } from '../core/secrets.js';
 import { paidClaudeCall, type ClaudeClient } from '../core/paid-call.js';

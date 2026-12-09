@@ -1,4 +1,4 @@
-import { loadJob, resumeJob, targetOf } from '../../core/job-actions.js';
+import { loadJob, resumeJob, targetOf } from '../../app/job-actions.js';
 import { guard, parseBudget, resolveDeps, type CliDeps } from '../deps.js';
 
 /**

@@ -7,7 +7,7 @@ import { runAgent as defaultRunAgent, type StageCtx } from '../agent/host-runner
 import { ensureAnthropicKey } from '../core/api-key.js';
 import { defaultExec, type ExecFn } from '../core/exec.js';
 import { cloneShallow as gitCloneShallow, listFiles as gitListFiles } from '../core/git.js';
-import { loadJob } from '../core/job-actions.js';
+import { loadJob } from '../app/job-actions.js';
 import type { JobState } from '../core/state.js';
 import {
   ensureImage as dockerEnsureImage,

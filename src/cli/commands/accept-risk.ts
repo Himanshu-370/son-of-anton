@@ -1,4 +1,4 @@
-import { acceptJobRisk, loadJob, targetOf } from '../../core/job-actions.js';
+import { acceptJobRisk, loadJob, targetOf } from '../../app/job-actions.js';
 import { guard, resolveDeps, UsageError, type CliDeps } from '../deps.js';
 
 /** `anton accept-risk <project> <findingId> --reason "<text>"`: record an accepted security risk. */

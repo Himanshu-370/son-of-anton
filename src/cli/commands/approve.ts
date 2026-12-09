@@ -1,4 +1,4 @@
-import { approveJob, loadJob, targetOf } from '../../core/job-actions.js';
+import { approveJob, loadJob, targetOf } from '../../app/job-actions.js';
 import { guard, resolveDeps, type CliDeps } from '../deps.js';
 
 /** `anton approve <project>`: approve the spec (start the background run) or the final delivery. */

@@ -14,7 +14,7 @@ import { initRepoIfMissing } from '../../src/core/git.js';
 import { jobDir as jobDirOf } from '../../src/core/paths.js';
 import { listProjects, registerProject } from '../../src/core/registry.js';
 import { loadState, saveState, type JobState } from '../../src/core/state.js';
-import { markReminded, readSpecContinuation, runSpecRound, SPEC_REMINDER_MS, specContinuationPath, type SpecJob, type SpecRoundDeps } from '../../src/core/spec-continuation.js';
+import { markReminded, readSpecContinuation, runSpecRound, SPEC_REMINDER_MS, specContinuationPath, type SpecJob, type SpecRoundDeps } from '../../src/app/spec-continuation.js';
 import { appendProposals, readProposals, decideProposal, proposalRevision, type Proposal } from '../../src/lessons/proposals.js';
 import { readLessons } from '../../src/lessons/store.js';
 import { SLACK_ROLES, type SlackConfig } from '../../src/slack/config.js';

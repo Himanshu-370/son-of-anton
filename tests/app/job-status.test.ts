@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatStatusTable } from '../../src/core/job-status.js';
+import { formatStatusTable } from '../../src/app/job-status.js';
 
 describe('formatStatusTable', () => {
   it('pads all but the last column and adds the header', () => {

@@ -1,5 +1,5 @@
-import { loadJob, preflightOr2 } from '../../core/job-actions.js';
-import { readSpecContinuation, runSpecRound, specStatus, type SpecRoundDeps } from '../../core/spec-continuation.js';
+import { loadJob, preflightOr2 } from '../../app/job-actions.js';
+import { readSpecContinuation, runSpecRound, specStatus, type SpecRoundDeps } from '../../app/spec-continuation.js';
 import { specJobFor } from '../../slack/spec-session.js';
 import { guard, resolveDeps, type CliDeps } from '../deps.js';
 

@@ -165,7 +165,7 @@ describe('decision lock wait', () => {
   it('says a decision is in progress, not that anton is already running', async () => {
     await project();
     const { acquireLockFile } = await import('../../src/core/lock.js');
-    const { withDecisionLock } = await import('../../src/core/job-actions.js');
+    const { withDecisionLock } = await import('../../src/app/job-actions.js');
     const release = await acquireLockFile(join(home, 'projects', 'p', '.anton', 'decision.lock'));
     try {
       const err = await withDecisionLock('p', async () => 'ran', 50).catch((e: Error) => e);

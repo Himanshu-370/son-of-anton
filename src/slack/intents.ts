@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NoJobs } from '../core/job.js';
-import { checkpointRevision, loadJob, readJobFinding, resumeRunnerAvailable, stopTarget, targetOf, type ActionTarget, type LoadedJob } from '../core/job-actions.js';
-import { readSpecContinuation, specContinuationDigest, specStatus } from '../core/spec-continuation.js';
+import { checkpointRevision, loadJob, readJobFinding, resumeRunnerAvailable, stopTarget, targetOf, type ActionTarget, type LoadedJob } from '../app/job-actions.js';
+import { readSpecContinuation, specContinuationDigest, specStatus } from '../app/spec-continuation.js';
 import type { Role } from '../core/config.js';
 import { antonHome } from '../core/paths.js';
 import type { Stage } from '../core/state.js';
