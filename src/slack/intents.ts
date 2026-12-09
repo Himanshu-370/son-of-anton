@@ -5,7 +5,7 @@ import { readSpecContinuation, specContinuationDigest, specStatus } from '../app
 import type { Role } from '../core/config.js';
 import { antonHome } from '../core/paths.js';
 import type { Stage } from '../core/state.js';
-import { ACTIVE_STAGES } from '../pipeline/runner.js';
+import { ACTIVE_STAGES } from '../core/state.js';
 import type { Operation } from './actions.js';
 import { ANSWER_LIMIT, DESCRIPTION_LIMIT, NOTES_LIMIT, REASON_LIMIT } from './limits.js';
 import { jobId, projectId } from './events.js';

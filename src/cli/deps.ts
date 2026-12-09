@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, openSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { fileURLToPath } from 'node:url';
 import { runAgent as defaultRunAgent, type StageCtx } from '../agent/host-runner.js';
 import { ensureAnthropicKey } from '../core/api-key.js';
 import { defaultExec, type ExecFn } from '../core/exec.js';
@@ -70,8 +69,8 @@ export type CliDeps = {
 
 export type Resolved = Required<Omit<CliDeps, 'exec' | 'lockWaitMs'>>;
 
-/** The built CLI entry; resolves from both src/cli and dist/cli. */
-export const cliPath = (): string => fileURLToPath(new URL('../../dist/cli/index.js', import.meta.url));
+export { cliPath } from '../core/paths.js';
+import { cliPath } from '../core/paths.js';
 
 export function defaultSpawnRun(name: string, jobDir: string): void {
   const logs = join(jobDir, 'logs');

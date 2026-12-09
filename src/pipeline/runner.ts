@@ -38,8 +38,9 @@ import { assertJobDir, runVerify as defaultRunVerify, type VerifyDeps, type Veri
 
 export const containerName = (slug: string) => `anton-${slug}`;
 
-/** Stages the runner drives on its own; anything else is a waiting/paused/terminal stage. */
-export const ACTIVE_STAGES: readonly JobState['stage'][] = ['plan', 'baseline', 'build', 'verify', 'deliver'];
+import { ACTIVE_STAGES } from '../core/state.js';
+
+export { ACTIVE_STAGES };
 
 export type RunnerDeps = {
   /** Reports "still running" while build and verify run; injected by tests. */

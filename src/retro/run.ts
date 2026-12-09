@@ -23,7 +23,10 @@ import { cleanLessonText } from '../lessons/store.js';
 import { appendProposals, type Proposal } from '../lessons/proposals.js';
 import { parseSpecifier } from '../plugins/marketplace.js';
 import { sha8 } from '../review/shared.js';
-import { assertJobDir } from '../stages/verify.js';
+import { assertJobDir } from '../core/job-dir.js';
+import { reasonOf } from '../core/secrets.js';
+
+export { reasonOf };
 import { buildRunRecord } from './record.js';
 import { lessonTargets, retroPrompt, RetroOutputSchema } from './prompt.js';
 
@@ -82,12 +85,6 @@ const writeRetro = (jobDir: string, r: RetroFile) => writeFileAtomic(retroPath(j
 
 /** Project secrets plus the API key: the container holds the key, so an agent can write it into job files. */
 const withKey = (secrets: Record<string, string>, key: string | undefined) => (key ? { ...secrets, ANTHROPIC_API_KEY: key } : secrets);
-
-/** The key must never reach a file, a log or an error text. */
-export function reasonOf(e: unknown, key: string | undefined): string {
-  const m = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').trim().slice(0, 300);
-  return key ? m.split(key).join('[REDACTED]') : m;
-}
 
 /** The record is fenced with more backticks than any run inside it, so it cannot close the fence. */
 export function retroUserMessage(record: string, outcome: 'approved' | 'abandoned'): string {

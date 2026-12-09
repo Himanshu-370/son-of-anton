@@ -7,7 +7,7 @@ import { jobDir as jobDirOf } from '../core/paths.js';
 import { getProject, listProjects, type ProjectEntry } from '../core/registry.js';
 import { loadState } from '../core/state.js';
 import { ACTIVE_STAGES } from '../pipeline/runner.js';
-import { assertJobDir } from '../stages/verify.js';
+import { assertJobDir } from '../core/job-dir.js';
 
 export type StatusRow = [string, string, string, string, string, string];
 export const STATUS_HEADER: StatusRow = ['PROJECT', 'STAGE', 'ROUND', 'SPENT / BUDGET', 'PAUSE REASON', 'CACHE'];
