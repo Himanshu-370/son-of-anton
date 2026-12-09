@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { access, lstat, mkdir, realpath, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { cliPath } from '../cli/deps.js';
+import { cliPath } from '../core/paths.js';
 import { readRegularFile, writeFileAtomic } from '../core/atomic.js';
 import { keychainHasAnthropicKey, KEYCHAIN_SERVICE } from '../core/api-key.js';
 import { defaultExec, type ExecFn } from '../core/exec.js';

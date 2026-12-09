@@ -5,7 +5,7 @@ import { drainOutbox, inspectOutbox, resolveOutboxEntry, type OutboxResolution }
 import { reconcileCheckpoints } from '../../slack/reconcile.js';
 import { cleanupAll, expirePreviews, hostPreviewDeps, PREVIEW_LIFETIME_MS } from '../../preview/sandbox.js';
 import { publishMilestone } from '../../slack/events.js';
-import { isCurrent } from '../../core/job-actions.js';
+import { isCurrent } from '../../app/job-actions.js';
 import { attachCardMessage, dispatchSlackAction, prepareCardModal, type DispatchDeps } from '../../slack/actions.js';
 import { composeSlackMessage, remindPendingSpecs } from '../../slack/spec-session.js';
 import { collectRetros } from '../../retro/run.js';

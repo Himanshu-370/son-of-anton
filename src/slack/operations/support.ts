@@ -1,4 +1,4 @@
-import { isCurrent, loadJob, type ActionTarget } from '../../core/job-actions.js';
+import { isCurrent, loadJob, type ActionTarget } from '../../app/job-actions.js';
 import { NoJobs } from '../../core/job.js';
 import { loadSecrets } from '../../core/secrets.js';
 import type { ActionResult, CardInput, DispatchDeps } from '../actions.js';

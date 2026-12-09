@@ -7,14 +7,14 @@ import type { Message, MessageCreateParamsNonStreaming, ThinkingConfigParam } fr
 import { PRICES, type ModelPrice } from '../agent/pricing.js';
 import { chatSettings, loadAntonConfig } from '../core/anton-config.js';
 import { usd } from '../core/budget.js';
-import { loadJob } from '../core/job-actions.js';
-import { formatStatusTable, jobStatusRows } from '../core/job-status.js';
+import { loadJob } from '../app/job-actions.js';
+import { formatStatusTable, jobStatusRows } from '../app/job-status.js';
 import { antonHome } from '../core/paths.js';
 import { loadSecrets, redact } from '../core/secrets.js';
 import { paidClaudeCall, type ClaudeClient } from '../core/paid-call.js';
-import { reasonOf } from '../retro/run.js';
+import { reasonOf } from '../core/secrets.js';
 import { loadPrompt } from '../stages/prompts.js';
-import { assertJobDir } from '../stages/verify.js';
+import { assertJobDir } from '../core/job-dir.js';
 import type { SlackRole } from './config.js';
 import { slackChatPool, slackSpendId } from './chat-budget.js';
 import { sanitizeSlackText } from './inbound.js';

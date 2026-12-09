@@ -1,5 +1,5 @@
 import { loadAntonConfig } from '../core/anton-config.js';
-import { publishJobMilestone } from '../slack/job-milestones.js';
+import { publishJobMilestone } from '../core/milestones.js';
 import * as fsp from 'node:fs/promises';
 import { join } from 'node:path';
 import { AllowanceExceeded, BudgetExceeded, MonthlyCapReached, type StageCtx } from '../agent/host-runner.js';
@@ -33,25 +33,17 @@ import { runDeliver as defaultRunDeliver, type DeliverInput } from '../stages/de
 import { startStageProgress } from './progress.js';
 import { failuresPath } from '../stages/qa.js';
 import { PlanSchema, runPlan as defaultRunPlan, type Plan } from '../stages/plan.js';
-import { SpecDocBaseSchema, type SpecDoc } from '../stages/spec.js';
+import { SpecDocBaseSchema, type SpecDoc } from '../core/spec-doc.js';
 import { assertJobDir, runVerify as defaultRunVerify, type VerifyDeps, type VerifyResult } from '../stages/verify.js';
 
 export const containerName = (slug: string) => `anton-${slug}`;
 
-/** Stages the runner drives on its own; anything else is a waiting/paused/terminal stage. */
-export const ACTIVE_STAGES: readonly JobState['stage'][] = ['plan', 'baseline', 'build', 'verify', 'deliver'];
+import { ACTIVE_STAGES } from '../core/state.js';
 
-export type RunnerDeps = {
-  /** Reports "still running" while build and verify run; injected by tests. */
-  startProgress?: typeof startStageProgress;
-  publishMilestone?: Parameters<typeof publishJobMilestone>[2];
-  acquireLock?: (repo: string) => Promise<() => Promise<void>>;
-  /** Inject the job container for tests; returns its name. */
-  startContainer?: (slug: string, repo: string, kit: Kit) => Promise<string>;
-  stopContainer?: (name: string) => Promise<void>;
-  notify?: (title: string, message: string) => Promise<void>;
-  /** Overrides the approved spec's kit (tests). */
-  kit?: Kit;
+export { ACTIVE_STAGES };
+
+/** The stage functions the runner drives. Tests replace them; real runs use the defaults. */
+export type StageDeps = {
   runPlan?: (ctx: StageCtx, spec: SpecDoc) => Promise<{ plan: Plan; state: JobState }>;
   runBaseline?: (ctx: StageCtx, kit: Kit, plan: Plan) => Promise<JobState>;
   runBuild?: (ctx: StageCtx, spec: SpecDoc, plan: Plan) => Promise<JobState>;
@@ -59,9 +51,29 @@ export type RunnerDeps = {
   /** Injectable reviewers and git lookups, forwarded to runVerify. */
   verifyDeps?: VerifyDeps;
   runDeliver?: (ctx: StageCtx, spec: SpecDoc, plan: Plan, input: DeliverInput) => Promise<JobState>;
+};
+
+/** The machine the runner works on: lock, container, notifications, git, logging. */
+export type HostDeps = {
+  acquireLock?: (repo: string) => Promise<() => Promise<void>>;
+  /** Inject the job container for tests; returns its name. */
+  startContainer?: (slug: string, repo: string, kit: Kit) => Promise<string>;
+  stopContainer?: (name: string) => Promise<void>;
+  notify?: (title: string, message: string) => Promise<void>;
+  /** Overrides the approved spec's kit (tests). */
+  kit?: Kit;
   log?: (line: string) => void;
   currentBranch?: (repo: string) => Promise<string>;
 };
+
+/** Optional outward reporting; never part of the job's result. */
+export type ObserverDeps = {
+  /** Reports "still running" while build and verify run; injected by tests. */
+  startProgress?: typeof startStageProgress;
+  publishMilestone?: Parameters<typeof publishJobMilestone>[2];
+};
+
+export type RunnerDeps = StageDeps & HostDeps & ObserverDeps;
 
 /**
  * A bound runner creates a fresh container so Docker records the acquisition on it.

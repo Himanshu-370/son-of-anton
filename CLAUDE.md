@@ -10,6 +10,9 @@ Local software factory: `anton` CLI runs AI agents in Docker. Design: docs/specs
 - Paid API e2e (~$3): same with ANTHROPIC_API_KEY set, `npm run test:e2e`
 - Cheapest real end-to-end check is `anton bench --only cli-wordcount`.
 
+## Layers
+Imports point down only (enforced by `tests/architecture/boundaries.test.ts`): `cli` and `slack` (front ends) → `app` (job actions, status, spec continuation) → engine (`stages`, `pipeline`, `agent`, `retro`, `security`, ...) → `core`. The engine and `core` never import `slack/`: milestones go through the sink in `core/milestones.ts`, which `src/cli/index.ts` points at Slack on startup. `core` may read only the leaf contracts `agent/pricing`, `agent/protocol` and `kits/types` (they ship in the kit image).
+
 ## Rules
 - Every external effect (agent calls, docker, git, notify, spawn) is injectable via a `deps` param; unit tests never touch real Docker or the API.
 - State and evidence writes go through `writeFileAtomic` (src/core/atomic.ts).

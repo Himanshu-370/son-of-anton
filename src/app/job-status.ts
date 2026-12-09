@@ -1,13 +1,13 @@
 import { join } from 'node:path';
-import { readRegularFile } from './atomic.js';
-import { cacheHitRate, parseUsage, totalUsage, usd } from './budget.js';
-import { currentJobId } from './job.js';
-import { isRunning } from './lock.js';
-import { jobDir as jobDirOf } from './paths.js';
-import { getProject, listProjects, type ProjectEntry } from './registry.js';
-import { loadState } from './state.js';
+import { readRegularFile } from '../core/atomic.js';
+import { cacheHitRate, parseUsage, totalUsage, usd } from '../core/budget.js';
+import { currentJobId } from '../core/job.js';
+import { isRunning } from '../core/lock.js';
+import { jobDir as jobDirOf } from '../core/paths.js';
+import { getProject, listProjects, type ProjectEntry } from '../core/registry.js';
+import { loadState } from '../core/state.js';
 import { ACTIVE_STAGES } from '../pipeline/runner.js';
-import { assertJobDir } from '../stages/verify.js';
+import { assertJobDir } from '../core/job-dir.js';
 
 export type StatusRow = [string, string, string, string, string, string];
 export const STATUS_HEADER: StatusRow = ['PROJECT', 'STAGE', 'ROUND', 'SPENT / BUDGET', 'PAUSE REASON', 'CACHE'];

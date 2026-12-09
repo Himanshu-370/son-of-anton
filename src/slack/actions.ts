@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import {
   isCurrent, loadJob, targetOf, type ActionTarget, type JobActionDeps, type StopProcessDeps,
-} from '../core/job-actions.js';
+} from '../app/job-actions.js';
 import { readRegularFile } from '../core/atomic.js';
 import type { KitName } from '../kits/index.js';
 import { openFolder, runPreview, stopPreview, type PreviewDeps } from '../preview/sandbox.js';
@@ -21,7 +21,7 @@ import {
 } from './operations/support.js';
 import { jobId as jobIdSchema, projectId as projectIdSchema } from './events.js';
 import { sanitizeSlackText } from './inbound.js';
-import type { SpecRoundDeps } from '../core/spec-continuation.js';
+import type { SpecRoundDeps } from '../app/spec-continuation.js';
 import { KEY, attachCardMessage, cardSchema, cardToken, operationSchema, pidAlive, registerActionCard, storeSchema,
   targetSchema, ts, withStore,
   type ActionRecord, type CardBinding, type CardKind, type ConfirmationPayload, type Store, type ActionResultStatus } from './card-store.js';
@@ -36,7 +36,7 @@ import { claimIntentThreadReply, completeIntentThreadClarification, registerInte
 import type { classifyIntent, IntentProjectFact, IntentUnavailableReason } from './intent-router.js';
 import type { Intent, IntentResolution } from './intents.js';
 import { answerQuestion, statusLines, type ChatDeps } from './chat.js';
-import { readSpecContinuation, specStatus } from '../core/spec-continuation.js';
+import { readSpecContinuation, specStatus } from '../app/spec-continuation.js';
 import { channelForProject, jobForThread, projectForChannel } from './outbox.js';
 import { resolveIntent } from './intents.js';
 import { parseThreadAnswers } from './spec-session.js';

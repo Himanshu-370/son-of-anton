@@ -1,7 +1,7 @@
 import {
   abandonJob, acceptJobRisk, approveJob, isCurrent, rejectJob, resumeJob, stopJob,
   type ActionOutcome, type ActionTarget, type JobActionDeps,
-} from '../../core/job-actions.js';
+} from '../../app/job-actions.js';
 import { stageGroup, usd } from '../../core/budget.js';
 import type { ActionResult, DispatchDeps, Operation } from '../actions.js';
 import { positive } from '../card-store.js';

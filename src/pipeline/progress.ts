@@ -1,5 +1,5 @@
 import type { JobState } from '../core/state.js';
-import type { JobMilestone } from '../slack/job-milestones.js';
+import type { JobMilestone } from '../core/milestones.js';
 
 /** A stage that can run long enough for the owner to wonder if it is stuck. */
 export type ProgressStage = 'build' | 'verify';

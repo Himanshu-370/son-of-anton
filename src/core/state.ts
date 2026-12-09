@@ -125,3 +125,6 @@ export async function saveState(jobDir: string, s: JobState): Promise<void> {
   await fsp.writeFile(tmp, JSON.stringify(out, null, 2) + '\n');
   await fsp.rename(tmp, final);
 }
+
+/** Stages the runner drives on its own; anything else is a waiting/paused/terminal stage. */
+export const ACTIVE_STAGES: readonly Stage[] = ['plan', 'baseline', 'build', 'verify', 'deliver'];

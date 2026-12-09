@@ -202,4 +202,9 @@ const isMain = (() => {
   }
 })();
 
-if (isMain) await buildProgram().parseAsync(process.argv);
+if (isMain) {
+  // Composition root: Slack is the one place milestones are delivered to; the engine only knows the sink.
+  const [{ registerMilestoneSink }, { publishMilestone }] = await Promise.all([import('../core/milestones.js'), import('../slack/events.js')]);
+  registerMilestoneSink(publishMilestone);
+  await buildProgram().parseAsync(process.argv);
+}

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { StageCtx } from '../agent/host-runner.js';
 import { loadSecrets, secretsEnvFile } from '../core/secrets.js';
-import { finishSpec, interactiveSpecHooks, SpecConflict, type SpecJob } from '../core/spec-continuation.js';
+import { finishSpec, interactiveSpecHooks, SpecConflict, type SpecJob } from '../app/spec-continuation.js';
 import { loadState } from '../core/state.js';
 import type { KitName } from '../kits/index.js';
 import type { Resolved } from './deps.js';

@@ -5,7 +5,7 @@ import type { ProjectEntry } from '../core/registry.js';
 import { usd } from '../core/budget.js';
 import { importLegacyJobSpend, markSpendReconciled, spendReconciled } from '../core/spend-log.js';
 import { JobStateSchema } from '../core/state.js';
-import { assertJobDir } from '../stages/verify.js';
+import { assertJobDir } from '../core/job-dir.js';
 import { importMonthToDateSlackSpend } from './chat-budget.js';
 
 /** Reconcile against stable snapshots before starting the runner and Slack workers. */

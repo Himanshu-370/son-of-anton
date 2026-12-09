@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { NoJobs } from '../core/job.js';
-import { checkpointRevision, loadJob, readJobFinding, resumeRunnerAvailable, stopTarget, targetOf, type ActionTarget, type LoadedJob } from '../core/job-actions.js';
-import { readSpecContinuation, specContinuationDigest, specStatus } from '../core/spec-continuation.js';
+import { checkpointRevision, loadJob, readJobFinding, resumeRunnerAvailable, stopTarget, targetOf, type ActionTarget, type LoadedJob } from '../app/job-actions.js';
+import { readSpecContinuation, specContinuationDigest, specStatus } from '../app/spec-continuation.js';
 import type { Role } from '../core/config.js';
 import { antonHome } from '../core/paths.js';
 import type { Stage } from '../core/state.js';
-import { ACTIVE_STAGES } from '../pipeline/runner.js';
+import { ACTIVE_STAGES } from '../core/state.js';
 import type { Operation } from './actions.js';
 import { ANSWER_LIMIT, DESCRIPTION_LIMIT, NOTES_LIMIT, REASON_LIMIT } from './limits.js';
 import { jobId, projectId } from './events.js';

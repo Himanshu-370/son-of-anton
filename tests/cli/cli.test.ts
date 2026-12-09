@@ -1,5 +1,5 @@
 import { markSpendReconciled, recordSpend } from '../../src/core/spend-log.js';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { access, chmod, mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -418,6 +418,11 @@ describe('anton stop (Slack)', () => {
   it('queues a paused card for the interrupted job when Slack is set up', async () => {
     const { writeSlackFile } = await import('../../src/slack/config.js');
     const { inspectOutbox } = await import('../../src/slack/outbox.js');
+    const { publishMilestone } = await import('../../src/slack/events.js');
+    const { registerMilestoneSink } = await import('../../src/core/milestones.js');
+    // The real CLI registers Slack as the milestone sink at startup (src/cli/index.ts).
+    registerMilestoneSink(publishMilestone);
+    onTestFinished(() => registerMilestoneSink(undefined));
     const roles = Object.fromEntries(['pm', 'tech_lead', 'frontend', 'backend', 'infra', 'qa', 'code_reviewer', 'security_reviewer', 'coach']
       .map((role, i) => [role, { appId: `A0FAKE${i}`, botUserId: `U0BOT${i}` }]));
     const config = { teamId: 'T0FAKE', ownerId: 'U0OWNER', channelId: 'C0ANTON', roles };

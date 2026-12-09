@@ -10,7 +10,7 @@ import type { JobState } from '../core/state.js';
 import { fenceDiff, sha8 } from './shared.js';
 import { loadPrompt } from '../stages/prompts.js';
 import type { Plan } from '../stages/plan.js';
-import type { SpecDoc } from '../stages/spec.js';
+import type { SpecDoc } from '../core/spec-doc.js';
 
 export type ReviewFinding = {
   id: string;
