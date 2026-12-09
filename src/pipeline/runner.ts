@@ -30,6 +30,7 @@ import type { Kit } from '../kits/types.js';
 import { runBaseline as defaultRunBaseline } from '../stages/baseline.js';
 import { runBuild as defaultRunBuild } from '../stages/build.js';
 import { runDeliver as defaultRunDeliver, type DeliverInput } from '../stages/deliver.js';
+import { startStageProgress } from './progress.js';
 import { failuresPath } from '../stages/qa.js';
 import { PlanSchema, runPlan as defaultRunPlan, type Plan } from '../stages/plan.js';
 import { SpecDocBaseSchema, type SpecDoc } from '../stages/spec.js';
@@ -41,6 +42,8 @@ export const containerName = (slug: string) => `anton-${slug}`;
 export const ACTIVE_STAGES: readonly JobState['stage'][] = ['plan', 'baseline', 'build', 'verify', 'deliver'];
 
 export type RunnerDeps = {
+  /** Reports "still running" while build and verify run; injected by tests. */
+  startProgress?: typeof startStageProgress;
   publishMilestone?: Parameters<typeof publishJobMilestone>[2];
   acquireLock?: (repo: string) => Promise<() => Promise<void>>;
   /** Inject the job container for tests; returns its name. */
@@ -219,6 +222,11 @@ export async function runUnattended(project: string, deps: RunnerDeps = {}): Pro
       containerBinding = { project, jobId, runNonce: holder.nonce };
     }
     let state = await loadState(jobDir);
+    if (!state.startedAt) {
+      // First time the runner touches this job: the clock for time-to-deliver starts here and survives pauses and resumes.
+      state = { ...state, startedAt: new Date().toISOString() };
+      await saveState(jobDir, state);
+    }
     const bench = state.bench !== undefined;
     if (!ACTIVE_STAGES.includes(state.stage)) {
       log(`nothing to run (stage: ${state.stage})`);
@@ -243,6 +251,9 @@ export async function runUnattended(project: string, deps: RunnerDeps = {}): Pro
       const config = await loadAntonConfig();
       const ctx = (stage: string): StageCtx => ({ project, repo, container, jobDir, state, stage, secrets, kit: kitName, config });
       let lastVerify: DeliverInput;
+      const progress = (stage: 'build' | 'verify') => (deps.startProgress ?? startStageProgress)({
+        stage, loadState: () => loadState(jobDir), publish: (s, m) => publishJobMilestone(s, m, deps.publishMilestone),
+      });
 
       while (ACTIVE_STAGES.includes(state.stage)) {
         log(`stage: ${state.stage} (round ${state.round})`);
@@ -259,13 +270,24 @@ export async function runUnattended(project: string, deps: RunnerDeps = {}): Pro
           case 'baseline':
             state = await runBaseline(ctx('baseline'), kit, await getPlan());
             break;
-          case 'build':
-            state = await runBuild(ctx('build'), await getSpec(), await getPlan());
+          case 'build': {
+            const stopProgress = progress('build');
+            try {
+              state = await runBuild(ctx('build'), await getSpec(), await getPlan());
+            } finally {
+              stopProgress();
+            }
             break;
+          }
           case 'verify': {
-            const r = await runVerify(ctx('verify'), kit, await getSpec(), await getPlan(), deps.verifyDeps);
-            lastVerify = { results: r.results, runOk: r.runOk };
-            state = r.state;
+            const stopProgress = progress('verify');
+            try {
+              const r = await runVerify(ctx('verify'), kit, await getSpec(), await getPlan(), deps.verifyDeps);
+              lastVerify = { results: r.results, runOk: r.runOk };
+              state = r.state;
+            } finally {
+              stopProgress();
+            }
             break;
           }
           case 'deliver':

@@ -149,6 +149,11 @@ describe('writeSpec / readApprovedSpec', () => {
     expect(await readFile(join(ctx.jobDir, 'spec.md'), 'utf8')).toContain('Expected cost: no history yet');
   });
 
+  it('writeSpec shows the expected time when the estimate has minutes', async () => {
+    await writeSpec(ctx.jobDir, spec, {}, { lowUsd: 1, highUsd: 2, n: 4, minutes: { low: 12, high: 25 } });
+    expect(await readFile(join(ctx.jobDir, 'spec.md'), 'utf8')).toContain('Expected time: about 12–25 min');
+  });
+
   it('readApprovedSpec ignores the estimate line', async () => {
     await writeSpec(ctx.jobDir, { ...spec, kit: 'web' }, undefined, { lowUsd: 1, highUsd: 2, n: 3 });
     const out = await readApprovedSpec(ctx.jobDir);

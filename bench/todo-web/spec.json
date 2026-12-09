@@ -1,0 +1,18 @@
+{
+  "title": "Sample to-do web page",
+  "summary": "Synthetic practice project: a single web page for a to-do list. It adds, completes, filters and deletes tasks, and keeps them when the page is reloaded.",
+  "outOfScope": ["User accounts", "Syncing between devices", "Editing a task's text"],
+  "tech": ["HTML", "JavaScript"],
+  "acceptanceChecks": [
+    { "id": "AC-1", "text": "On first load the page shows the heading `Tasks`, a text box with the placeholder `Add a task`, a button labelled `Add`, and the text `No tasks yet`." },
+    { "id": "AC-2", "text": "Typing `Buy milk` and clicking `Add` shows `Buy milk` in the list and empties the text box." },
+    { "id": "AC-3", "text": "Clicking `Add` with an empty or spaces-only text box adds nothing." },
+    { "id": "AC-4", "text": "Ticking the checkbox next to a task marks it done (the task has the CSS class `done`), and the text `Items left: N` shows how many tasks are not done." },
+    { "id": "AC-5", "text": "With one done and one not-done task, the filter buttons `All`, `Active` and `Done` show two, one and one task respectively." },
+    { "id": "AC-6", "text": "Each task has a button labelled `Delete` that removes only that task." },
+    { "id": "AC-7", "text": "After adding tasks, ticking one and reloading the page, the same tasks are still shown and the ticked one is still done." },
+    { "id": "AC-8", "text": "A button labelled `Clear done` removes every done task and leaves the others." }
+  ],
+  "services": [],
+  "kit": "web"
+}

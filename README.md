@@ -182,7 +182,7 @@ A lesson is flagged for possible removal after at least five runs with it and th
 The cache trend compares the average of the five latest recorded cache hit rates with the five before them. A drop of more than 15 percentage points triggers a warning.
 
 - `anton bench --init` copies the bundled practice samples to `~/anton/bench/` and preserves local edits.
-- `anton bench` runs all four samples one at a time with pre-approved specs. `--only cli-wordcount,change-greeting` runs just those samples.
+- `anton bench` runs every sample one at a time with pre-approved specs. `todo-web` is the harder one (8 checks: add, complete, filter, delete, saved state). `bench --init` keeps your existing `~/anton/bench/manifest.json`, so to get a sample added in a newer version, add its line to that file or delete it and run `--init` again. `--only cli-wordcount,change-greeting` runs just those samples.
 - `--label <text>` names the run in the comparison. The comparison uses the most recent earlier run by default. Use `--compare <runId>` to choose one.
 - Each run previews the estimated cost for each sample and the total before asking for confirmation. Enter `y` or `yes` to start. `--yes` skips the prompt and is required to start a run without a terminal.
 
@@ -321,7 +321,7 @@ Prompts are kept stable so the API can reuse them cheaply. `anton status` shows 
 
 ### Cost estimate
 
-When the spec is written, `spec.md` shows `Expected cost: $a–$b (from N similar past jobs)`, or `Expected cost: no history yet`. Similar means the same kit and kind, with an acceptance-check count within 50% of this one, and at least 3 such jobs; the range is the middle half (25th to 75th percentile). It is computed once, so editing the Kit or the checks before you approve does not update it.
+When the spec is written, `spec.md` shows `Expected cost: $a–$b (from N similar past jobs)`, or `Expected cost: no history yet`. Similar means the same kit and kind, with an acceptance-check count within 50% of this one, and at least 3 such jobs; the range is the middle half (25th to 75th percentile). It is computed once, so editing the Kit or the checks before you approve does not update it. Once 3 similar jobs also have a recorded duration, the spec adds `Expected time: about N–M min` (first run to delivery, pauses included). While build or verify runs, the PM posts a "still running" line to the project thread every 5 minutes with the round, minutes in and spend so far; quick stages post nothing.
 
 ### Job history
 

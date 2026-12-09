@@ -33,6 +33,12 @@ export const MilestoneSchema = z.discriminatedUnion('kind', [
     ...job, occurrence,
     kind: z.enum(['plan-ready', 'checks-complete', 'code-review-complete', 'security-review-complete', 'budget-warning', 'budget-paused', 'unusual-burn', 'preview-expired']),
   }),
+  // A "still running" line while a long stage runs: fixed words plus numbers the host computed from saved state.
+  z.strictObject({
+    ...job, kind: z.literal('stage-progress'), occurrence: z.string().regex(/^(build|verify)-r\d{1,6}-p\d{1,6}-t\d{1,6}$/),
+    stage: z.enum(['build', 'verify']), round: z.number().int().min(0).max(1_000),
+    minutes: z.number().int().min(0).max(100_000), spentUsd: z.number().min(0).max(100_000),
+  }),
   z.strictObject({ ...workspace, kind: z.enum(['lesson-proposed', 'bench-summary', 'plugin-updated', 'spend-warning', 'spend-summary']) }),
 ]);
 
@@ -66,6 +72,7 @@ const milestones = {
   'spend-warning': ['pm', 'Spending warning'],
   'spend-summary': ['pm', 'Weekly spend summary'],
   'unusual-burn': ['pm', 'This job is spending faster than usual'],
+  'stage-progress': ['pm', 'Stage still running'],
   'plugin-updated': ['pm', 'Plugin configuration updated'],
 } as const satisfies Record<Milestone['kind'], readonly [SlackRole | null, string]>;
 
@@ -86,6 +93,10 @@ export const PAUSE_TEXT: Record<PauseReason, string> = {
 
 export function eventText(event: Milestone): string {
   if (event.kind === 'preview-expired') return `The sandbox run of ${event.project} stopped after 30 minutes.`;
+  if (event.kind === 'stage-progress') {
+    const name = event.stage === 'build' ? 'Build' : 'Verify';
+    return `${name} is still running (round ${event.round}, ${event.minutes} min in, $${event.spentUsd.toFixed(2)} spent so far)`;
+  }
   const title = event.kind === 'paused' ? PAUSE_TEXT[event.reason] : milestones[event.kind][1];
   const counts = (['count', 'passed', 'failed'] as const).flatMap((name) =>
     event[name] === undefined ? [] : [`${name}: ${event[name]}`]);

@@ -138,6 +138,14 @@ describe('Slack outbox', () => {
     ]);
   });
 
+  it('delivers a stage-progress line as plain text from the PM, in the job thread', async () => {
+    await publish({ ...job, kind: 'plan-ready', occurrence: '1' });
+    await publish({ ...job, kind: 'stage-progress', occurrence: 'verify-r2-p0-t1', stage: 'verify', round: 2, minutes: 10, spentUsd: 0.31 });
+    for (let i = 0; i < 3; i++, time += 1000) await drain();
+    const texts = transport.postMessage.mock.calls.map(([m]) => m.text);
+    expect(texts).toContain('Verify is still running (round 2, 10 min in, $0.31 spent so far)');
+  });
+
   it('honors Retry-After and allows the next event through after a definitive final failure', async () => {
     transport.postMessage.mockRejectedValueOnce(new OutboxDeliveryError('retry', 5000));
     transport.postMessage.mockRejectedValueOnce(new OutboxDeliveryError('permanent'));
