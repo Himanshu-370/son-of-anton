@@ -33,7 +33,7 @@ import { runDeliver as defaultRunDeliver, type DeliverInput } from '../stages/de
 import { startStageProgress } from './progress.js';
 import { failuresPath } from '../stages/qa.js';
 import { PlanSchema, runPlan as defaultRunPlan, type Plan } from '../stages/plan.js';
-import { SpecDocBaseSchema, type SpecDoc } from '../stages/spec.js';
+import { SpecDocBaseSchema, type SpecDoc } from '../core/spec-doc.js';
 import { assertJobDir, runVerify as defaultRunVerify, type VerifyDeps, type VerifyResult } from '../stages/verify.js';
 
 export const containerName = (slug: string) => `anton-${slug}`;

@@ -24,7 +24,7 @@ import { publishJobMilestone } from './milestones.js';
 import { acceptRisk } from '../security/risks.js';
 import { PlanSchema, type Plan } from '../stages/plan.js';
 import { failuresPath, type FailureItem } from '../stages/qa.js';
-import { readApprovedSpec } from '../stages/spec.js';
+import { readApprovedSpec } from './spec-doc.js';
 import { failureReportPath } from '../stages/verify.js';
 
 /**

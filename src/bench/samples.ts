@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { antonHome } from '../core/paths.js';
-import { SpecDocBaseSchema, type SpecDoc } from '../stages/spec.js';
+import { SpecDocBaseSchema, type SpecDoc } from '../core/spec-doc.js';
 
 export const BenchManifestSchema = z.object({
   samples: z.array(z.object({

@@ -17,7 +17,7 @@ import {
 import { loadState } from '../core/state.js';
 import { readProposals, proposalRevision } from '../lessons/proposals.js';
 import { loadAcceptedRisks } from '../security/risks.js';
-import { SpecDocBaseSchema } from '../stages/spec.js';
+import { SpecDocBaseSchema } from '../core/spec-doc.js';
 import type { ActionResult, SlackSpecDeps } from './actions.js';
 import { registerActionCard, type NewCard } from './card-store.js';
 import { readCheckedFile } from './artifacts.js';

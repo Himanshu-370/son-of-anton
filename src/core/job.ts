@@ -7,7 +7,7 @@ import { commitAll, createBranch, currentBranch, dropBranch, hasCommits, initRep
 import { getProject, registerProject, slugify, uniqueName, type ProjectEntry } from './registry.js';
 import { loadSecrets } from './secrets.js';
 import { loadState, saveState, transition, type JobState } from './state.js';
-import { readApprovedSpec, writeSpec, type SpecDoc } from '../stages/spec.js';
+import { readApprovedSpec, writeSpec, type SpecDoc } from './spec-doc.js';
 
 export interface NewProject {
   name: string;

@@ -9,7 +9,7 @@ import {
 } from '../core/checked-file.js';
 
 export { ArtifactPreparationError, readCheckedFile, requireCheckedFile, specRevision };
-import { SpecDocBaseSchema } from '../stages/spec.js';
+import { SpecDocBaseSchema } from '../core/spec-doc.js';
 
 const PNG_LIMIT = 2 * 1024 * 1024;
 const PIXEL_LIMIT = 4_000_000;
