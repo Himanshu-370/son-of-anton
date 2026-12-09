@@ -163,7 +163,9 @@ describe('Slack LaunchAgent', () => {
     await rm(dockerPath);
     out.mockClear();
     expect(await slackServiceCommand('status', deps)).toBe(0);
-    expect(out.mock.calls.map(([line]) => line).some((line) => /^Docker: not found/.test(line))).toBe(true);
+    // The installed PATH also lists /usr/bin and friends, so a docker on the machine running the test (CI) may still be found there.
+    // What matters: the removed copy is no longer reported.
+    expect(out.mock.calls.map(([line]) => line)).not.toContain(`Docker: found at ${dockerPath}.`);
   });
 
   it('reports status without printing the launchctl dump', async () => {
