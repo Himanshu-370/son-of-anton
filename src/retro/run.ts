@@ -1,6 +1,6 @@
 import { overallCapUsd } from '../core/paid-call.js';
 import { recordSpend, reserveSpend, settleSpend } from '../core/spend-log.js';
-import { lessonOccurrence, publishMilestone } from '../slack/events.js';
+import { emitMilestone as publishMilestone, lessonOccurrence } from '../core/milestones.js';
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';

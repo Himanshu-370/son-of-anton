@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { runAgent as RunAgent, StageCtx } from '../agent/host-runner.js';
 import { selectKit, type KitName } from '../kits/index.js';
-import { publishJobMilestone, type JobMilestone } from '../slack/job-milestones.js';
-import { specRevision } from '../slack/artifacts.js';
+import { publishJobMilestone, type JobMilestone } from './milestones.js';
+import { specRevision } from './checked-file.js';
 import {
   answersPrompt, FINAL_ROUND_NOTE, initialSpecPrompt, MAX_QUESTION_ROUNDS, specTurn, writeSpec,
   type SpecDoc, type SpecHooks, type SpecTurn,

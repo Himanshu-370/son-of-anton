@@ -1,5 +1,5 @@
 import { loadAntonConfig } from '../core/anton-config.js';
-import { publishJobMilestone } from '../slack/job-milestones.js';
+import { publishJobMilestone } from '../core/milestones.js';
 import * as fsp from 'node:fs/promises';
 import { join } from 'node:path';
 import { AllowanceExceeded, BudgetExceeded, MonthlyCapReached, type StageCtx } from '../agent/host-runner.js';

@@ -1,4 +1,4 @@
-import { publishJobMilestone } from '../slack/job-milestones.js';
+import { publishJobMilestone } from '../core/milestones.js';
 import * as fsp from 'node:fs/promises';
 import { runAgent as defaultRunAgent, type StageCtx } from '../agent/host-runner.js';
 import type { AgentRequest } from '../agent/protocol.js';

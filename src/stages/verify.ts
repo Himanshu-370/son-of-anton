@@ -1,4 +1,4 @@
-import { publishJobMilestone } from '../slack/job-milestones.js';
+import { publishJobMilestone } from '../core/milestones.js';
 import { lstat, mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { StageCtx } from '../agent/host-runner.js';

@@ -20,7 +20,7 @@ import { CONTAINER_ID, findRunContainer, PreflightError, removeRunContainer } fr
 import { ACTIVE_STAGES, allowanceHint, containerName, seededState } from '../pipeline/runner.js';
 import { submitRetro, type RetroDeps } from '../retro/run.js';
 import type { SecurityFinding } from '../security/review.js';
-import { publishJobMilestone } from '../slack/job-milestones.js';
+import { publishJobMilestone } from './milestones.js';
 import { acceptRisk } from '../security/risks.js';
 import { PlanSchema, type Plan } from '../stages/plan.js';
 import { failuresPath, type FailureItem } from '../stages/qa.js';
