@@ -47,6 +47,8 @@ export const JobStateSchema = z.object({
   pauses: z.number().int().min(0).optional(),
   /** How many times the final review rejected this job. */
   rejects: z.number().int().min(0).optional(),
+  /** When the runner first started this job; used for time-to-deliver and the progress line. */
+  startedAt: z.string().optional(),
   /** Set by the bench runner; copied into the history line. */
   bench: z.string().optional(),
   updatedAt: z.string(),

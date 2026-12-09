@@ -16,6 +16,8 @@ const HistoryEntrySchema = z.object({
   /** Share of acceptance checks that passed in verify round 1 (0-1); absent when unknown. */
   firstTryPass: z.number().min(0).max(1).optional(),
   rounds: z.number().optional(),
+  /** Wall-clock time from the first run of the job to delivery, pauses included. */
+  durationMs: z.number().nonnegative().optional(),
   rejects: z.number().optional(),
   /** Lesson ids active for the job. */
   lessons: z.array(z.string()).optional(),
@@ -81,11 +83,15 @@ export const quantile = (sorted: number[], p: number): number => {
 export function estimateCost(
   history: HistoryEntry[],
   want: { kind: 'new' | 'change'; kit: 'fallback' | 'web'; checks: number },
-): { lowUsd: number; highUsd: number; n: number } | undefined {
-  const costs = history
+): { lowUsd: number; highUsd: number; n: number; minutes?: { low: number; high: number } } | undefined {
+  const similar = history
     .filter((h) => !h.bench && h.kind === want.kind && h.kit === want.kit && h.checks >= want.checks * 0.5 && h.checks <= want.checks * 1.5)
-    .map((h) => h.spentUsd)
-    .sort((a, b) => a - b);
+  ;
+  const costs = similar.map((h) => h.spentUsd).sort((a, b) => a - b);
   if (costs.length < 3) return undefined;
-  return { lowUsd: quantile(costs, 0.25), highUsd: quantile(costs, 0.75), n: costs.length };
+  const mins = similar.flatMap((h) => (h.durationMs === undefined ? [] : [h.durationMs / 60_000])).sort((a, b) => a - b);
+  return {
+    lowUsd: quantile(costs, 0.25), highUsd: quantile(costs, 0.75), n: costs.length,
+    ...(mins.length >= 3 ? { minutes: { low: Math.round(quantile(mins, 0.25)), high: Math.round(quantile(mins, 0.75)) } } : {}),
+  };
 }

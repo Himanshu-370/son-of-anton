@@ -73,4 +73,21 @@ describe('history', () => {
     expect(estimateCost([e(1), e(2), e(3, { bench: 'b' }), e(4, { bench: 'b' })], want)).toBeUndefined();
     expect(estimateCost([e(1), e(2), e(3), e(100, { bench: 'b' })], want)?.n).toBe(3);
   });
+
+  it('adds a minutes range once 3 similar jobs have a duration', () => {
+    const m = (min: number, usd: number) => e(usd, { durationMs: min * 60_000 });
+    const r = estimateCost([m(10, 1), m(20, 2), m(30, 3), m(40, 4), m(50, 5)], want)!;
+    expect(r.minutes).toEqual({ low: 20, high: 40 });
+  });
+
+  it('leaves minutes out when fewer than 3 jobs have a duration', () => {
+    const r = estimateCost([e(1, { durationMs: 60_000 }), e(2), e(3), e(4)], want)!;
+    expect(r).not.toHaveProperty('minutes');
+  });
+
+  it('keeps durationMs when a line is read back', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'anton-hist-'));
+    await appendHistory(e(1, { durationMs: 123_000 }), home);
+    expect((await readHistory(home))[0]?.durationMs).toBe(123_000);
+  });
 });

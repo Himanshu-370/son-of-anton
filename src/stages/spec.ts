@@ -156,7 +156,7 @@ export async function runSpec(
   throw new SpecNotProduced();
 }
 
-export type CostEstimate = { lowUsd: number; highUsd: number; n: number };
+export type CostEstimate = { lowUsd: number; highUsd: number; n: number; minutes?: { low: number; high: number } };
 
 function renderSpec(s: SpecDoc, estimate?: CostEstimate): string {
   const list = (xs: string[]) => (xs.length ? xs.map((x) => `- ${x}`).join('\n') : '- (none)');
@@ -167,6 +167,7 @@ function renderSpec(s: SpecDoc, estimate?: CostEstimate): string {
     estimate
       ? `Expected cost: $${estimate.lowUsd.toFixed(2)}–$${estimate.highUsd.toFixed(2)} (from ${estimate.n} similar past jobs)`
       : 'Expected cost: no history yet',
+    ...(estimate?.minutes ? [`Expected time: about ${estimate.minutes.low}–${estimate.minutes.high} min`] : []),
     '',
     '## Summary',
     '',

@@ -341,6 +341,7 @@ export async function runDeliver(
       stageUsd: ctx.state.stageSpentUsd ?? {},
       ...(hit === undefined ? {} : { cacheHitRate: hit }),
       ...(firstTryPass === undefined ? {} : { firstTryPass }),
+      ...(ctx.state.startedAt === undefined ? {} : { durationMs: Math.max(0, Date.now() - Date.parse(ctx.state.startedAt)) }),
       rounds: (evidenceOk ? (await listVerifyCopies(ctx.jobDir)).at(-1)?.n : undefined) ?? ctx.state.round,
       rejects: ctx.state.rejects ?? 0,
       ...(lessons === undefined ? {} : { lessons }),

@@ -78,6 +78,14 @@ describe('runDeliver', () => {
     expect(h).toMatchObject({ firstTryPass: 0.5, rounds: 5, rejects: 1, lessons: ['L-1', 'L-2'], bench: 'fake-bench' });
   });
 
+  it('history line has durationMs from startedAt, and none without it', async () => {
+    const startedAt = new Date(Date.now() - 90_000).toISOString();
+    const h = await deliverHist({ startedAt });
+    expect(h.durationMs).toBeGreaterThanOrEqual(90_000);
+    expect(h.durationMs).toBeLessThan(120_000);
+    expect(await deliverHist({ startedAt: undefined })).not.toHaveProperty('durationMs');
+  });
+
   it('firstTryPass reads round-1 results safely; missing file leaves it out', async () => {
     let h = await deliverHist();
     expect(h).not.toHaveProperty('firstTryPass');
