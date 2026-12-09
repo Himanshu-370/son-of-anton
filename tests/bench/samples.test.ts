@@ -14,16 +14,18 @@ describe('bench samples', () => {
     for (const s of samples) {
       expect(s.budgetUsd).toBe(3);
       expect(s.spec.acceptanceChecks.length).toBeGreaterThanOrEqual(2);
-      expect(s.spec.acceptanceChecks.length).toBeLessThanOrEqual(4);
+      // The practice projects stay small; todo-web is the one deliberately harder sample.
+      expect(s.spec.acceptanceChecks.length).toBeLessThanOrEqual(s.name === 'todo-web' ? 8 : 4);
       expect(s.spec.kit).toBe(s.kit);
     }
+    expect(samples.find((s) => s.name === 'todo-web')!.spec.acceptanceChecks).toHaveLength(8);
   });
 
-  it('there are 4 samples covering both kits and one change job', async () => {
+  it('there are 5 samples covering both kits and one change job', async () => {
     const h = await home();
     await initBench(h);
     const samples = await loadSamples(h);
-    expect(samples.map((s) => s.name).sort()).toEqual(['api-todo', 'change-greeting', 'cli-wordcount', 'web-counter']);
+    expect(samples.map((s) => s.name).sort()).toEqual(['api-todo', 'change-greeting', 'cli-wordcount', 'todo-web', 'web-counter']);
     expect(new Set(samples.map((s) => s.kit))).toEqual(new Set(['fallback', 'web']));
     expect(samples.filter((s) => s.kind === 'change').map((s) => s.name)).toEqual(['change-greeting']);
     expect(samples.find((s) => s.name === 'change-greeting')!.repoDir).toBe(join(h, 'bench', 'change-greeting', 'repo'));
@@ -46,7 +48,7 @@ describe('bench samples', () => {
     const h = await home();
     await initBench(h);
     expect((await loadSamples(h, ['api-todo'])).map((s) => s.name)).toEqual(['api-todo']);
-    await expect(loadSamples(h, ['nope'])).rejects.toThrow('Unknown bench sample "nope" (have: cli-wordcount, web-counter, api-todo, change-greeting)');
+    await expect(loadSamples(h, ['nope'])).rejects.toThrow('Unknown bench sample "nope" (have: cli-wordcount, web-counter, todo-web, api-todo, change-greeting)');
   });
 
   it('rejects a spec that does not validate', async () => {
