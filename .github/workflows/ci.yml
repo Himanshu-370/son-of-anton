@@ -1,0 +1,40 @@
+# Type check and unit tests on every pull request and push to main. No secrets, read-only token.
+# The second job warns when a change alters what goes into the kit images: their tag includes a hash of those files,
+# so published images go stale until a v* tag republishes them (see publish-images.yml).
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+  image-inputs:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Warn when kit image inputs changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE" "$HEAD" -- \
+            src/agent/entry.ts src/agent/pricing.ts src/agent/protocol.ts \
+            src/kits/fallback/Dockerfile src/kits/web/Dockerfile \
+            package.json package-lock.json scripts/stage-kit.mjs)
+          if [ -n "$changed" ]; then
+            echo "::warning title=Kit images will be stale::These files feed the kit image hash: $(echo $changed | tr '\n' ' '). After merging, run npm run build:image locally and push a v* tag to republish the published images."
+          else
+            echo "Kit image inputs unchanged."
+          fi

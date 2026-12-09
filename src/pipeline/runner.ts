@@ -42,17 +42,8 @@ import { ACTIVE_STAGES } from '../core/state.js';
 
 export { ACTIVE_STAGES };
 
-export type RunnerDeps = {
-  /** Reports "still running" while build and verify run; injected by tests. */
-  startProgress?: typeof startStageProgress;
-  publishMilestone?: Parameters<typeof publishJobMilestone>[2];
-  acquireLock?: (repo: string) => Promise<() => Promise<void>>;
-  /** Inject the job container for tests; returns its name. */
-  startContainer?: (slug: string, repo: string, kit: Kit) => Promise<string>;
-  stopContainer?: (name: string) => Promise<void>;
-  notify?: (title: string, message: string) => Promise<void>;
-  /** Overrides the approved spec's kit (tests). */
-  kit?: Kit;
+/** The stage functions the runner drives. Tests replace them; real runs use the defaults. */
+export type StageDeps = {
   runPlan?: (ctx: StageCtx, spec: SpecDoc) => Promise<{ plan: Plan; state: JobState }>;
   runBaseline?: (ctx: StageCtx, kit: Kit, plan: Plan) => Promise<JobState>;
   runBuild?: (ctx: StageCtx, spec: SpecDoc, plan: Plan) => Promise<JobState>;
@@ -60,9 +51,29 @@ export type RunnerDeps = {
   /** Injectable reviewers and git lookups, forwarded to runVerify. */
   verifyDeps?: VerifyDeps;
   runDeliver?: (ctx: StageCtx, spec: SpecDoc, plan: Plan, input: DeliverInput) => Promise<JobState>;
+};
+
+/** The machine the runner works on: lock, container, notifications, git, logging. */
+export type HostDeps = {
+  acquireLock?: (repo: string) => Promise<() => Promise<void>>;
+  /** Inject the job container for tests; returns its name. */
+  startContainer?: (slug: string, repo: string, kit: Kit) => Promise<string>;
+  stopContainer?: (name: string) => Promise<void>;
+  notify?: (title: string, message: string) => Promise<void>;
+  /** Overrides the approved spec's kit (tests). */
+  kit?: Kit;
   log?: (line: string) => void;
   currentBranch?: (repo: string) => Promise<string>;
 };
+
+/** Optional outward reporting; never part of the job's result. */
+export type ObserverDeps = {
+  /** Reports "still running" while build and verify run; injected by tests. */
+  startProgress?: typeof startStageProgress;
+  publishMilestone?: Parameters<typeof publishJobMilestone>[2];
+};
+
+export type RunnerDeps = StageDeps & HostDeps & ObserverDeps;
 
 /**
  * A bound runner creates a fresh container so Docker records the acquisition on it.

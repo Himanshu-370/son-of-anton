@@ -82,6 +82,14 @@ describe('layering', () => {
     });
   }
 
+  it('reads process.env directly only in the known places (everything else takes an injectable env)', () => {
+    const allowed = new Set(['core/paths.ts', 'cli/deps.ts', 'bench/run.ts', 'slack/launch-agent.ts', 'slack/operations/support.ts']);
+    const direct = files(SRC)
+      .filter((f) => /process\.env\.[A-Z_]+|process\.env\[/.test(readFileSync(f, 'utf8')))
+      .map((f) => relative(SRC, f));
+    expect(direct.filter((f) => !allowed.has(f))).toEqual([]);
+  });
+
   it('scans a real number of files (the rules are not vacuous)', () => {
     expect(all.length).toBeGreaterThan(100);
     expect(all.some((f) => f.file.startsWith('slack/') && f.imports.some((i) => i.startsWith('core/')))).toBe(true);
