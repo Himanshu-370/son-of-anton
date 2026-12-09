@@ -96,6 +96,38 @@ describe('runUnattended', () => {
     expect(await isRunning(repo)).toEqual({ running: false });
   });
 
+  it('records when the job first started, and keeps it on a later run', async () => {
+    const f = fakes();
+    await runUnattended('p', f.deps);
+    const first = (await loadState(dir)).startedAt;
+    expect(first).toBeDefined();
+    expect(Number.isNaN(Date.parse(first!))).toBe(false);
+    await saveState(dir, { ...(await loadState(dir)), stage: 'plan' });
+    await runUnattended('p', fakes().deps);
+    expect((await loadState(dir)).startedAt).toBe(first);
+  });
+
+  it('reports progress while build and verify run, and stops it afterwards', async () => {
+    const stops: string[] = [];
+    const started: string[] = [];
+    const f = fakes({
+      startProgress: (d) => { started.push(d.stage); return () => { stops.push(d.stage); }; },
+    });
+    await runUnattended('p', f.deps);
+    expect(started).toEqual(['build', 'verify', 'build', 'verify']);
+    expect(stops).toEqual(started);
+  });
+
+  it('stops progress even when the stage throws', async () => {
+    const stops: string[] = [];
+    const f = fakes({
+      startProgress: (d) => () => { stops.push(d.stage); },
+      runBuild: async () => { throw new Error('boom'); },
+    });
+    await runUnattended('p', f.deps);
+    expect(stops).toEqual(['build']);
+  });
+
   it('queues the plan milestone without waiting for Slack', async () => {
     const publishMilestone = vi.fn(async () => {});
     const f = fakes({ publishMilestone });
