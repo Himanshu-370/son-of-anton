@@ -30,7 +30,12 @@ describe('agent-started milestone', () => {
       expect(eventRole(MilestoneSchema.parse(event(agent)))).toBe(agent);
     }
   });
-  it('the tech lead no longer announces a generic build start', () => {
-    expect(MilestoneSchema.safeParse({ ...base, kind: 'stage-started', stage: 'build', occurrence: 'build-r1-p0' }).success).toBe(false);
+  it('still reads a stage-started build line saved in the outbox by an earlier version', () => {
+    // A queue file written before agents announced themselves holds these; one unreadable entry stops all delivery.
+    const legacy = { scope: 'job', source: 'factory', project: 'p', jobId: '1-init', kind: 'stage-started', stage: 'build', round: 1, occurrence: 'build-r1-p0' };
+    const parsed = MilestoneSchema.parse(legacy);
+    expect(eventText(parsed)).toBe('Build started (round 1): the build agents are working on the plan');
+    expect(eventRole(parsed)).toBe('tech_lead');
   });
+
 });

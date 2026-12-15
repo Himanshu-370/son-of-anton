@@ -15,6 +15,20 @@ afterEach(async () => {
 });
 
 describe('Slack service lifecycle', () => {
+  it('logs why a delivery pass failed, so a broken queue is not silent', async () => {
+    const log = vi.fn();
+    const service = await startSlackService({
+      home, roles: ['pm'], log, pollMs: 5,
+      open: async () => ({ connected: () => true, stop: async () => {} }),
+      drain: async () => { throw new Error('outbox entry 4 does not match its schema'); },
+    });
+    try {
+      await vi.waitFor(() => expect(log).toHaveBeenCalledWith(expect.stringContaining('outbox entry 4 does not match its schema')));
+    } finally {
+      await service.stop();
+    }
+  });
+
   it('refuses a second instance and releases the lock on shutdown', async () => {
     const make = () => startSlackService({
       home, roles: ['pm'],

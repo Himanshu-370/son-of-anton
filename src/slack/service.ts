@@ -39,6 +39,7 @@ export async function startSlackService<Role extends string>(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active: Promise<void> | undefined;
   let draining: Promise<void> | undefined;
+  let lastDrainError: string | undefined;
   const canDeliver = (role: Role): boolean =>
     !signal.aborted && (roles.get(role)?.connection?.connected() ?? false);
   let stopped: Promise<void> | undefined;
@@ -79,7 +80,13 @@ export async function startSlackService<Role extends string>(
     }) + '\n').catch(() => undefined);
     if (!signal.aborted && !draining) {
       draining = Promise.resolve().then(() => deps.drain(connected, signal, canDeliver))
-        .catch(() => { if (!signal.aborted) log('Slack delivery pass failed. Pending updates will be retried.'); })
+        .then(() => { lastDrainError = undefined; }, (error: unknown) => {
+          if (signal.aborted) return;
+          // Name the cause once per change, not every second: a silent failure here once stopped all delivery.
+          const reason = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').slice(0, 200);
+          if (reason !== lastDrainError) log(`Slack delivery pass failed: ${reason}. Pending updates will be retried.`);
+          lastDrainError = reason;
+        })
         .finally(() => { draining = undefined; });
     }
   }
