@@ -146,6 +146,14 @@ describe('Slack outbox', () => {
     expect(texts).toContain('Verify is still running (round 2, 10 min in, $0.31 spent so far)');
   });
 
+  it('delivers a stage-started line from the role doing the work, in the job thread', async () => {
+    await publish({ ...job, kind: 'plan-ready', occurrence: '1' });
+    await publish({ ...job, kind: 'stage-started', occurrence: 'verify-r1-p0', stage: 'verify', round: 1 });
+    for (let i = 0; i < 3; i++, time += 1000) await drain();
+    const sent = transport.postMessage.mock.calls.map(([m]) => [m.role, m.text]);
+    expect(sent).toContainEqual(['qa', 'Verification started (round 1): QA is running the checks, then the code and security reviewers look at it']);
+  });
+
   it('honors Retry-After and allows the next event through after a definitive final failure', async () => {
     transport.postMessage.mockRejectedValueOnce(new OutboxDeliveryError('retry', 5000));
     transport.postMessage.mockRejectedValueOnce(new OutboxDeliveryError('permanent'));

@@ -34,6 +34,11 @@ export const MilestoneSchema = z.discriminatedUnion('kind', [
     ...job, occurrence,
     kind: z.enum(['plan-ready', 'checks-complete', 'code-review-complete', 'security-review-complete', 'budget-warning', 'budget-paused', 'unusual-burn', 'preview-expired']),
   }),
+  // Posted when a stage begins, so the owner knows which agent is working. Fixed words; the round comes from saved state.
+  z.strictObject({
+    ...job, kind: z.literal('stage-started'), occurrence: z.string().regex(/^(plan|baseline|build|verify|deliver)-r\d{1,6}-p\d{1,6}$/),
+    stage: z.enum(['plan', 'baseline', 'build', 'verify', 'deliver']), round: z.number().int().min(0).max(1_000),
+  }),
   // A "still running" line while a long stage runs: fixed words plus numbers the host computed from saved state.
   z.strictObject({
     ...job, kind: z.literal('stage-progress'), occurrence: z.string().regex(/^(build|verify)-r\d{1,6}-p\d{1,6}-t\d{1,6}$/),
