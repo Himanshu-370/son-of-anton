@@ -145,6 +145,8 @@ export function normalizeEvent(body: unknown, role: SlackRole): Normalized {
   if (e.edited !== undefined) return ignored('edit');
   if (e.attachments?.some((a) => a.is_share === true || a.is_msg_unfurl === true || a.original_url !== undefined)) return ignored('forward');
   if (!e.user) return ignored('no user');
+  // A command answered in the channel shows up as the user's own message; the command already ran, so it is not a second request.
+  if (/^\s*\/anton(\s|$)/i.test(e.text ?? '')) return ignored('command echo');
   if (e.user_team !== undefined && e.user_team !== d.team_id) return ignored('foreign user');
   // The users and bots mentioned, in order, from Slack's own mention syntax (the text itself is cleaned).
   const mentions = [...(e.text ?? '').matchAll(/<@([UW][A-Z0-9]{1,31})(?:\|[^>]*)?>/g)].map((m) => m[1]!).slice(0, 20);
