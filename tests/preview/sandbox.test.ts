@@ -94,6 +94,14 @@ describe('sandbox runs', () => {
     expect(calls.some((c) => c.includes('-d') && c.at(-1) === 'npx http-server . -p 8080')).toBe(true);
   });
 
+  it('a fallback-kit project that already has its dependencies also skips the install', async () => {
+    const r = await runPreview({ ...input({ install: 'npm install && npx playwright install --with-deps chromium', serve: 'node tests/serve.js', url: 'http://localhost:8080' }), kit: 'fallback' }, deps({
+      fail: (args) => (args.at(-1)?.startsWith('test -d node_modules') ? { exitCode: 0 } : undefined),
+    }));
+    expect(r.ok).toBe(true);
+    expect(calls.some((c) => c.at(-1)?.includes('playwright install'))).toBe(false);
+  });
+
   it('without dependencies in the project folder the install still runs', async () => {
     await runPreview(input(web), deps());
     expect(calls.some((c) => c.at(-1) === 'npm ci')).toBe(true);
