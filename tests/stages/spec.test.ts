@@ -138,6 +138,15 @@ describe('services', () => {
     expect(await loadPrompt('plan-web.md')).toMatch(/design tokens/);
   });
 
+  it('PM prompt keeps the check list small and conflict-free', async () => {
+    const p = await loadPrompt('spec.md');
+    expect(p).toContain('## Keep the spec small');
+    expect(p).toMatch(/8 to 12 checks/);
+    expect(p).toMatch(/absurd input/);
+    expect(p).toMatch(/No two checks may contradict/);
+    expect(p).not.toMatch(/three to five design/i);
+  });
+
   it('build and infra prompts state the [real] rule and .env.example', async () => {
     const b = await loadPrompt('build.md');
     expect(b).toContain('`[real]`');

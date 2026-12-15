@@ -29,6 +29,14 @@ Fields:
 
 Acceptance checks MUST be concrete and testable by an automated test: state an observable behaviour with specific inputs and expected outputs (for example "Adding a habit named 'Run' makes it appear in the list with a streak of 0"). Avoid vague wording such as "works well", "is user friendly" or "looks good". One behaviour per check. Each check must be verifiable without a human, a real network, or paid services, so for outside services the check is proven against a stand-in.
 
+## Keep the spec small
+
+Every acceptance check costs a test, a browser run and a chance of a failing round, and the whole spec is checked in minutes. Size the list to the project:
+
+- A small project (one page, one command, one small API) gets 8 to 12 checks in total, design and security checks included. A larger one gets more only when it has more separate behaviours.
+- Cover each behaviour once, with the main case and at most one edge case that matters. Do not write checks for absurd input (hundreds of digits, huge files, emoji floods) unless the human asked for it.
+- Before you send the spec, read the list once more as a tester. No two checks may contradict each other (for example a check that needs a very long input beside a check that caps the input length). Merge or drop one.
+
 ## Design direction (anything with a screen)
 
 If the project has a user interface (a web page, a web app, a dashboard), the builder will only make what the spec describes, so a spec with no design produces a plain, unstyled page. You decide the look yourself; do not ask the human about style unless they stated one.
@@ -36,7 +44,7 @@ If the project has a user interface (a web page, a web app, a dashboard), the bu
 - In `summary`, add two or three sentences of design direction beyond the 2 to 5 sentences of description: the mood (for example calm and minimal, bold and playful), the layout, and the main colours as hex values (a background, a surface or card colour, a text colour and ONE accent colour).
 - In `tech`, name the styling approach, for example "Plain CSS in one stylesheet using CSS custom properties as design tokens". The page must work offline: no CDN links, no web fonts to download; use a system font stack.
 - Choose a polished default: generous spacing on an 8px scale, rounded corners of 8 to 12px, soft shadows on cards, one accent colour used for primary actions, and clear hover, focus, active and disabled states.
-- Add three to five design acceptance checks alongside the functional ones. They must be as measurable as any other check, because a browser tester will exercise them. Good examples:
+- Add two or three design acceptance checks alongside the functional ones (they count toward the total above). They must be as measurable as any other check, because a browser tester will exercise them. Good examples:
   - "The page background colour is #0f172a and the body text colour is #e2e8f0."
   - "The body font stack starts with a system UI font, and no request goes to an outside host."
   - "Hovering a primary button changes its background colour, and a keyboard-focused button shows a visible outline."
