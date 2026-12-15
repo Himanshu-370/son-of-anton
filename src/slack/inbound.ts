@@ -26,7 +26,7 @@ const commandBody = z.object({
 });
 
 /** `/anton …`. Keyed by trigger ID, which Slack keeps on a retried delivery. */
-/** `/anton new <idea>` is private to the sender, so repeat the idea back before the work starts. */
+/** `/anton new <idea>` leaves no message behind, so the reply repeats the idea before the work starts. */
 function newProjectEcho(text: string | undefined): string {
   const idea = /^new\s+([\s\S]+)/i.exec(text ?? '')?.[1]?.trim();
   if (!idea) return '';
@@ -160,7 +160,7 @@ export function normalizeEvent(body: unknown, role: SlackRole): Normalized {
 }
 
 export type Reply =
-  | { response_type: 'ephemeral'; text: string; replace_original?: false }
+  | { response_type: 'ephemeral' | 'in_channel'; text: string; replace_original?: false }
   /** Replaces the clicked card in place: its buttons are gone and the outcome shows on it. */
   | { replace_original: true; text: string; blocks: unknown[] };
 type Ack = (reply?: Reply) => Promise<void>;
@@ -242,7 +242,14 @@ export function createInboundHandler(deps: {
       return;
     }
     const busy = active.size >= max;
-    if (ackText) await ack({ response_type: 'ephemeral', text: busy ? 'Anton is busy. Try again in a moment.' : `${newProjectEcho('text' in n.action ? n.action.text : undefined)}Working on it.` });
+    if (ackText) {
+      // A new project is posted to the channel (Slack also shows who ran the command), so the idea stays in the history.
+      const echo = busy ? '' : newProjectEcho('text' in n.action ? n.action.text : undefined);
+      await ack({
+        response_type: echo ? 'in_channel' : 'ephemeral',
+        text: busy ? 'Anton is busy. Try again in a moment.' : `${echo}Working on it.`,
+      });
+    }
     else await ack();
     if (busy) {
       if (!ackText) await reply(respond, { status: 'refused', lines: ['Anton is busy. Try again in a moment.'] });
