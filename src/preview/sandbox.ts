@@ -112,7 +112,10 @@ export async function runPreview(
   ]);
   if (started.exitCode !== 0) return { ok: false, lines: ['Docker could not start the sandbox.'] };
 
-  const installed = await withTimeout(inBox(name, commands.install, deps), INSTALL_MS, deps);
+  // The project folder is mounted, so the build's node_modules is already there. Reinstalling would also redo the
+  // test-only steps in `install` (a browser download for the tests), which can take minutes before the app starts.
+  const hasModules = input.kit === 'web' && (await inBox(name, 'test -d node_modules/.bin', deps)).exitCode === 0;
+  const installed = hasModules ? { exitCode: 0, stdout: '', stderr: '' } : await withTimeout(inBox(name, commands.install, deps), INSTALL_MS, deps);
   if (installed === 'timeout' || installed.exitCode !== 0) {
     await remove(name, deps);
     const secrets = await deps.secrets(project).catch(() => ({}));
