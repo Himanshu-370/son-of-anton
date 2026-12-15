@@ -128,6 +128,16 @@ describe('services', () => {
     expect(p).toMatch(/stand-in.*default/);
   });
 
+  it('screen projects get a design direction and measurable design checks, and the builders style them', async () => {
+    const spec = await loadPrompt('spec.md');
+    expect(spec).toContain('## Design direction');
+    expect(spec).toMatch(/hex values/);
+    expect(spec).toMatch(/design acceptance checks/i);
+    expect(spec).toMatch(/no CDN links/);
+    expect(await loadPrompt('role-frontend.md')).toMatch(/design tokens/);
+    expect(await loadPrompt('plan-web.md')).toMatch(/design tokens/);
+  });
+
   it('build and infra prompts state the [real] rule and .env.example', async () => {
     const b = await loadPrompt('build.md');
     expect(b).toContain('`[real]`');
