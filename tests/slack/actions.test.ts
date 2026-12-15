@@ -412,6 +412,14 @@ describe('inbound normalization', () => {
     expect(normalizeEvent(body, 'pm').kind).toBe('ignored');
   });
 
+  it('ignores the user\'s own /anton command shown as a channel message, so it is not run twice', () => {
+    const body = (text: string) => ({ team_id: 'T0FAKE', api_app_id: PM_APP, event_id: 'Ev9', event: { type: 'message', user: 'U0OWNER', channel: PROJECT_CHANNEL, ts: '1.1', text } });
+    expect(normalizeEvent(body('/anton new A quote page'), 'pm').kind).toBe('ignored');
+    expect(normalizeEvent(body('  /Anton status'), 'pm').kind).toBe('ignored');
+    expect(normalizeEvent(body('new project: a quote page'), 'pm').kind).toBe('action');
+    expect(normalizeEvent(body('see /anton status'), 'pm').kind).toBe('action');
+  });
+
   it('acknowledges at once and runs the work in the background', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
