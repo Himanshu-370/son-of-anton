@@ -11,10 +11,10 @@ import {
 } from '../core/git.js';
 import { pause, saveState, transition, type JobState } from '../core/state.js';
 import type { CheckResult, Kit } from '../kits/types.js';
-import { runCodeReview as defaultRunCodeReview, type ReviewFinding } from '../review/code-review.js';
+import type { ReviewFinding } from '../review/code-review.js';
+import { runReviews as defaultRunReviews } from '../review/combined.js';
 import {
   blocking,
-  runSecurityReview as defaultRunSecurityReview,
   type PriorFinding,
   type SecurityFinding,
 } from '../security/review.js';
@@ -35,8 +35,7 @@ export type VerifyResult = {
 };
 
 export type VerifyDeps = {
-  runCodeReview?: typeof defaultRunCodeReview;
-  runSecurityReview?: typeof defaultRunSecurityReview;
+  runReviews?: typeof defaultRunReviews;
   headSha?: typeof defaultHeadSha;
   revParse?: typeof defaultRevParse;
   changedFiles?: typeof defaultChangedFiles;
@@ -177,7 +176,7 @@ export async function runVerify(
   const record: {
     round: number; results: CheckResult[]; runOk: boolean; reviewedFiles?: string[];
     review?: { findings: ReviewFinding[] };
-    security?: Pick<Awaited<ReturnType<typeof defaultRunSecurityReview>>, 'findings' | 'unavailable'>;
+    security?: { findings: SecurityFinding[]; unavailable: string[] };
   } = { round: s.round, results, runOk };
 
   // No baseline (new job) or an invalid one: no regression logic and nothing is pre-existing.
@@ -196,13 +195,10 @@ export async function runVerify(
     const acceptedIds = (await loadAcceptedRisks(ctx.jobDir)).map((r) => r.id);
     const prior = { previous: await previousSecurity(ctx.jobDir), accepted: acceptedIds, baselineRefs: baseline?.scannerRefs ?? [] };
     announce(state, 'code_reviewer');
-    const code = await (deps.runCodeReview ?? defaultRunCodeReview)({ ...ctx, state }, spec, plan, baseSha);
-    state = code.state;
-    announce(state, 'security_reviewer');
-    const security = await (deps.runSecurityReview ?? defaultRunSecurityReview)(
-      { ...ctx, state }, spec, plan, baseSha, undefined, prior,
-    );
-    state = security.state;
+    const reviews = await (deps.runReviews ?? defaultRunReviews)({ ...ctx, state }, spec, plan, baseSha, undefined, prior);
+    const code = reviews.code;
+    const security = reviews.security;
+    state = reviews.state;
     // Files in the reviewed diff: lets the report tell a review finding that went away after its
     // file changed from one the reviewer merely stopped mentioning.
     record.reviewedFiles = await (deps.changedFiles ?? defaultChangedFiles)(ctx.repo, baseSha);

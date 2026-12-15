@@ -58,8 +58,7 @@ Each agent role is a separate agent session with its own model and effort. QA is
 | Backend developer | Builds the backend tasks | claude-sonnet-5-5 | medium |
 | Frontend developer | Builds the frontend tasks | claude-sonnet-5-5 | medium |
 | QA | Attributes failing checks to areas (code only in Phase 2, no agent) | claude-sonnet-5-5 (reserved) | medium |
-| Code reviewer | Reviews the diff for correctness and design | claude-sonnet-5-5 | medium |
-| Security reviewer | Reviews the diff and the scanner output | claude-sonnet-5-5 | high |
+| Reviewer | One read-only session that does the code review (correctness, contract) and the security review (diff plus scanner output); it runs at the security reviewer's settings | claude-sonnet-5-5 | high |
 | Coach | Reserved, not used yet | claude-haiku-5-5 | low |
 
 ## Build order

@@ -21,7 +21,7 @@ describe('agent-started milestone', () => {
     expect(t('infra')).toBe('Infra started: setting up the project, tooling and tests');
     expect(t('backend')).toBe('Backend started: building the API and data rules');
     expect(t('frontend')).toBe('Frontend started: building the screens and styling');
-    expect(t('code_reviewer')).toBe('Code review started: the code reviewer is reading the changes');
+    expect(t('code_reviewer')).toBe('Review started: the reviewer is reading the changes and checking their security');
     expect(t('security_reviewer')).toBe('Security review started: the security reviewer is checking the changes');
     expect(t('frontend', { mode: 'fix', round: 2 })).toBe('Frontend is fixing the reported issues (round 2)');
   });

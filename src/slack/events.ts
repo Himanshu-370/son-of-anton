@@ -50,7 +50,7 @@ const AGENT_STARTED = {
   infra: 'Infra started: setting up the project, tooling and tests',
   backend: 'Backend started: building the API and data rules',
   frontend: 'Frontend started: building the screens and styling',
-  code_reviewer: 'Code review started: the code reviewer is reading the changes',
+  code_reviewer: 'Review started: the reviewer is reading the changes and checking their security',
   security_reviewer: 'Security review started: the security reviewer is checking the changes',
 } as const;
 const AGENT_NAME = { infra: 'Infra', backend: 'Backend', frontend: 'Frontend', code_reviewer: 'The code reviewer', security_reviewer: 'The security reviewer' } as const;

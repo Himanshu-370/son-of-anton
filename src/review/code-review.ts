@@ -21,14 +21,14 @@ export type ReviewFinding = {
   summary: string;
 };
 
-const RawFindingSchema = z.object({
+export const RawCodeFindingSchema = z.object({
   severity: z.enum(['blocking', 'non_blocking']),
   area: z.enum(['frontend', 'backend', 'infra']),
   file: z.string().min(1),
   line: z.number().int().optional(),
   summary: z.string().min(1),
 });
-const OutputSchema = z.object({ findings: z.array(RawFindingSchema) });
+const OutputSchema = z.object({ findings: z.array(RawCodeFindingSchema) });
 const OUTPUT_JSON_SCHEMA = z.toJSONSchema(OutputSchema) as Record<string, unknown>;
 
 export type CodeReviewDeps = {
@@ -41,7 +41,7 @@ export function findingId(file: string, summary: string): string {
   return `CR-${sha8(`${file}\n${summary}`)}`;
 }
 
-function renderPrompt(spec: SpecDoc, plan: Plan, diff: string): string {
+export function renderCodePrompt(spec: SpecDoc, plan: Plan, diff: string): string {
   const checks = spec.acceptanceChecks.map((c) => `- ${c.id}: ${c.text}`).join('\n');
   const tasks = plan.tasks.map((t) => `- ${t.id} [${t.area}] ${t.title} (${t.acceptanceChecks.join(', ') || 'no checks'})`).join('\n');
   return [
@@ -69,6 +69,19 @@ function renderPrompt(spec: SpecDoc, plan: Plan, diff: string): string {
   ].join('\n');
 }
 
+/** Host-computed ids, duplicates dropped (the first one wins). */
+export function toCodeFindings(raw: z.infer<typeof RawCodeFindingSchema>[]): ReviewFinding[] {
+  const seen = new Set<string>();
+  const findings: ReviewFinding[] = [];
+  for (const f of raw) {
+    const id = findingId(f.file, f.summary);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    findings.push({ id, ...f });
+  }
+  return findings;
+}
+
 /** Read-only review of the round's diff. Returns findings with host-computed ids and the latest state. */
 export async function runCodeReview(
   ctx: StageCtx,
@@ -85,21 +98,13 @@ export async function runCodeReview(
     model,
     effort,
     systemPrompt: await loadPrompt('code-review.md'),
-    prompt: renderPrompt(spec, plan, diff),
+    prompt: renderCodePrompt(spec, plan, diff),
     outputSchema: OUTPUT_JSON_SCHEMA,
     tools: ['Read', 'Grep', 'Glob'],
     maxTurns: 60,
     budgetUsd: remainingUsd(ctx.state),
   };
   const res = await run(ctx, req);
-  const out = OutputSchema.parse(res.output);
-  const seen = new Set<string>();
-  const findings: ReviewFinding[] = [];
-  for (const f of out.findings) {
-    const id = findingId(f.file, f.summary);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    findings.push({ id, ...f });
-  }
+  const findings = toCodeFindings(OutputSchema.parse(res.output).findings);
   return { findings, state: res.state };
 }
