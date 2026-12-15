@@ -1,6 +1,6 @@
 import { markSpendReconciled, readMonthlySpend, readSpendLog, recordSpend } from '../../src/core/spend-log.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Message, MessageBatchResult, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/messages';
@@ -35,6 +35,7 @@ beforeEach(async () => {
   dir = jobDirOf(repo, '1-init');
   await mkdir(dir, { recursive: true });
   await registerProject('p', repo);
+  await writeFile(join(home, 'config.yaml'), 'retro: { enabled: true }\n');
   await setState({});
   failWrites.retroJson = false;
 });
@@ -92,6 +93,23 @@ const deps = (client: RetroClient, env: Record<string, string | undefined> = { A
 const retroJson = async () => JSON.parse(await readFile(join(dir, 'retro.json'), 'utf8'));
 
 describe('submitRetro', () => {
+  it('is off by default: no request, no retro.json, no output', async () => {
+    await rm(join(home, 'config.yaml'));
+    const f = fake();
+    await submitRetro(await job(), 'approved', deps(f.client));
+    await submitRetro(await job(), 'abandoned', deps(f.client));
+    expect(f.batches).toHaveLength(0);
+    expect(f.sends).toHaveLength(0);
+    expect(out).toEqual([]);
+    await expect(readFile(join(dir, 'retro.json'), 'utf8')).rejects.toThrow();
+  });
+
+  it('runs when config.yaml sets retro.enabled', async () => {
+    const f = fake();
+    await submitRetro(await job(), 'approved', deps(f.client));
+    expect(f.batches).toHaveLength(1);
+  });
+
   it('batch mode: one request with structured output, coach model and effort; records submitted', async () => {
     const f = fake();
     await submitRetro(await job(), 'approved', deps(f.client));
@@ -108,7 +126,7 @@ describe('submitRetro', () => {
 
   it('uses coach settings for submission and keeps its model for batch cost fallback', async () => {
     const f = fake({ result: { type: 'succeeded', message: msg(OUTPUT, { model: '' }) } });
-    await writeFile(join(home, 'config.yaml'), 'models:\n  preset: best\n  roles:\n    coach: { effort: high }\n');
+    await writeFile(join(home, 'config.yaml'), 'retro: { enabled: true }\nmodels:\n  preset: best\n  roles:\n    coach: { effort: high }\n');
     await submitRetro(await job(), 'approved', deps(f.client));
     expect(f.batches[0]).toMatchObject({ model: 'claude-sonnet-5-5', output_config: { effort: 'high' } });
     const month = new Date().toISOString().slice(0, 7);
@@ -116,7 +134,7 @@ describe('submitRetro', () => {
     expect(pending.settledUsd).toBe(0);
     expect(pending.reservedUsd).toBeGreaterThan(0);
 
-    await writeFile(join(home, 'config.yaml'), 'models: { preset: economy }\n');
+    await writeFile(join(home, 'config.yaml'), 'retro: { enabled: true }\nmodels: { preset: economy }\n');
     expect(await collectRetros(deps(f.client))).toMatchObject({ collected: 1 });
     expect((await loadState(dir)).spentUsd).toBeCloseTo(2);
     expect(await readMonthlySpend(month, home)).toEqual({ settledUsd: 1, reservedUsd: 0 });
@@ -188,7 +206,7 @@ describe('submitRetro', () => {
   });
 
   it('batch:false prints the notes about dropped proposals', async () => {
-    await writeFile(join(home, 'config.yaml'), 'retro:\n  batch: false\n');
+    await writeFile(join(home, 'config.yaml'), 'retro:\n  enabled: true\n  batch: false\n');
     const bad = { lessons: [{ target: 'nope', text: 'x', why: 'y' }], plugins: [{ plugin: 'bad', stage: 'build', why: 'w' }] };
     const f = fake({ send: msg(bad) });
     await submitRetro(await job(), 'approved', deps(f.client));
@@ -205,7 +223,7 @@ describe('submitRetro', () => {
   });
 
   it('overall monthly cap reached: skipped without sending', async () => {
-    await writeFile(join(home, 'config.yaml'), 'budget:\n  monthlyUsd: 1\n');
+    await writeFile(join(home, 'config.yaml'), 'retro: { enabled: true }\nbudget:\n  monthlyUsd: 1\n');
     await markSpendReconciled(new Date(), home);
     await recordSpend({ id: 'spent', at: new Date().toISOString(), source: 'chat', usd: 1 }, home);
     const f = fake();
@@ -223,7 +241,7 @@ describe('submitRetro', () => {
   });
 
   it('batch:false calls the direct path', async () => {
-    await writeFile(join(home, 'config.yaml'), 'retro:\n  batch: false\n');
+    await writeFile(join(home, 'config.yaml'), 'retro:\n  enabled: true\n  batch: false\n');
     const f = fake();
     await submitRetro(await job(), 'approved', deps(f.client));
     expect(f.batches).toHaveLength(0);

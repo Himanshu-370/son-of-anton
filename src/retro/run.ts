@@ -9,7 +9,7 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import type { Message, MessageBatchResult, MessageCreateParamsNonStreaming } from '@anthropic-ai/sdk/resources/messages';
 import { z } from 'zod';
 import { estimateUsd, PRICES } from '../agent/pricing.js';
-import { budgetSettings, loadAntonConfig, retroBatch } from '../core/anton-config.js';
+import { budgetSettings, loadAntonConfig, retroBatch, retroEnabled } from '../core/anton-config.js';
 import { readRegularFile, writeFileAtomic } from '../core/atomic.js';
 import { allowanceLeftUsd, appendStageCost, recordCost, remainingUsd, usd } from '../core/budget.js';
 import type { ModelConfig } from '../core/config.js';
@@ -134,6 +134,8 @@ export async function submitRetro(job: Job, outcome: 'approved' | 'abandoned', d
     await assertJobDir(job.repo, job.jobDir);
     dirOk = true;
     if (await lstat(retroPath(job.jobDir)).then(() => true, () => false)) return;
+    // Off by default: nothing is written or sent, and the owner sees no retro lines.
+    if (!retroEnabled(await loadAntonConfig(deps.home ?? antonHome()))) return;
     const skip = async (reason: string) => {
       await writeRetro(job.jobDir, { status: 'skipped', reason, submittedAt });
       out(`retro skipped: ${reason}`);

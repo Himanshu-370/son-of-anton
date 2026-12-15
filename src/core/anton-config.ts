@@ -59,7 +59,8 @@ export const AntonConfigSchema = z
       .strict()
       .optional(),
     models: models.optional(),
-    retro: z.object({ batch: z.boolean().optional() }).strict().optional(),
+    /** Retro (the coach) learns from finished jobs. Off unless `enabled: true`. */
+    retro: z.object({ enabled: z.boolean().optional(), batch: z.boolean().optional() }).strict().optional(),
     /** Where new projects are created: an absolute path or one starting with ~/. Default ~/anton/projects. */
     projectsDir: z.string().regex(/^(\/|~\/)/, 'projectsDir must be an absolute path or start with ~/').optional(),
     /** Paid Slack answers: a monthly pool (UTC month) and a cap per answer, separate from build budgets. */
@@ -86,6 +87,8 @@ export async function loadAntonConfig(home = antonHome()): Promise<AntonConfig> 
     throw new Error(`Invalid ~/anton/config.yaml: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
+
+export const retroEnabled = (cfg: AntonConfig): boolean => cfg.retro?.enabled === true;
 
 export function budgetSettings(cfg: AntonConfig): {
   defaultUsd: number; allowances: typeof DEFAULT_ALLOWANCES; taskBudgets: boolean; monthlyUsd?: number;
