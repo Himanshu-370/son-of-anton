@@ -6,11 +6,57 @@ import { z } from 'zod';
 import type { Role } from '../core/config.js';
 import { antonHome } from '../core/paths.js';
 
-export const SLACK_ROLES = [
-  'pm', 'tech_lead', 'frontend', 'backend', 'infra', 'qa', 'code_reviewer', 'security_reviewer', 'coach',
-] as const satisfies readonly Role[];
+/** The four Slack bots. Several pipeline roles post through one bot (see `slackRoleFor`). */
+export const SLACK_ROLES = ['pm', 'builder', 'qa', 'reviewer'] as const;
 
 export type SlackRole = typeof SLACK_ROLES[number];
+
+/** Which bot speaks for a pipeline role. */
+export function slackRoleFor(role: Role): SlackRole {
+  switch (role) {
+    case 'tech_lead': case 'infra': case 'backend': case 'frontend': return 'builder';
+    case 'code_reviewer': case 'security_reviewer': return 'reviewer';
+    case 'qa': return 'qa';
+    default: return 'pm';
+  }
+}
+
+/**
+ * Names used before the nine bots became four. Saved config, credentials, queued messages and cards still
+ * hold them: the old Tech Lead app is now the Builder, the old Code Reviewer app is the Reviewer, and the
+ * five others are retired (null).
+ */
+export const LEGACY_SLACK_ROLES: Record<string, SlackRole | null> = {
+  tech_lead: 'builder', code_reviewer: 'reviewer',
+  frontend: null, backend: null, infra: null, security_reviewer: null, coach: null,
+};
+
+/** A saved role name as a current role; a retired bot's name becomes the PM (its old messages are the PM's now). */
+export function currentSlackRole(name: string): SlackRole | undefined {
+  if ((SLACK_ROLES as readonly string[]).includes(name)) return name as SlackRole;
+  if (name in LEGACY_SLACK_ROLES) return LEGACY_SLACK_ROLES[name] ?? 'pm';
+  return undefined;
+}
+
+/** A role name from a saved file: current names pass, nine-bot names are mapped (a bad schema here would make a whole file unreadable). */
+export const slackRoleSchema = z.preprocess(
+  (value) => (typeof value === 'string' ? currentSlackRole(value) ?? value : value),
+  z.enum(SLACK_ROLES),
+) as z.ZodType<SlackRole>;
+
+/** Saved per-role records from the nine-bot days: keep the ones that map to a current bot, drop the retired ones. */
+export function migrateRoleRecord(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const out: Record<string, unknown> = {};
+  for (const [name, entry] of Object.entries(value)) {
+    if ((SLACK_ROLES as readonly string[]).includes(name)) out[name] = entry;
+  }
+  for (const [name, entry] of Object.entries(value)) {
+    const mapped = name in LEGACY_SLACK_ROLES ? LEGACY_SLACK_ROLES[name] : undefined;
+    if (mapped && !(mapped in out)) out[mapped] = entry;
+  }
+  return out;
+}
 
 export const teamIdSchema = z.string().regex(/^T[A-Z0-9]+$/);
 export const userIdSchema = z.string().regex(/^[UW][A-Z0-9]+$/);
@@ -26,7 +72,7 @@ const configSchema = z.strictObject({
   teamId: teamIdSchema,
   ownerId: userIdSchema,
   channelId: channelIdSchema,
-  roles: z.record(z.enum(SLACK_ROLES), roleIdentitySchema),
+  roles: z.preprocess(migrateRoleRecord, z.record(z.enum(SLACK_ROLES), roleIdentitySchema)),
 }).refine(({ roles, ownerId }) => {
   const entries = Object.values(roles);
   return new Set(entries.map(({ appId }) => appId)).size === SLACK_ROLES.length
@@ -34,7 +80,7 @@ const configSchema = z.strictObject({
     && entries.every(({ botUserId }) => botUserId !== ownerId);
 });
 
-const credentialsSchema = z.record(z.enum(SLACK_ROLES), roleCredentialsSchema);
+const credentialsSchema = z.preprocess(migrateRoleRecord, z.record(z.enum(SLACK_ROLES), roleCredentialsSchema)) as z.ZodType<Record<SlackRole, z.infer<typeof roleCredentialsSchema>>>;
 
 export type SlackConfig = z.infer<typeof configSchema>;
 export type SlackCredentials = z.infer<typeof credentialsSchema>;

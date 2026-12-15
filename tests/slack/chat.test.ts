@@ -88,7 +88,7 @@ function chatDeps(over: Partial<ChatDeps> = {}): ChatDeps {
 
 let n = 0;
 const ask = (question: string, over: Partial<{ role: (typeof SLACK_ROLES)[number]; requestKey: string }> = {}) => ({
-  teamId: 'T0FAKE', userId: 'U0MEMBER', role: over.role ?? 'tech_lead', project: 'p', question,
+  teamId: 'T0FAKE', userId: 'U0MEMBER', role: over.role ?? 'builder', project: 'p', question,
   requestKey: over.requestKey ?? `event:T0FAKE:Ev${++n}`,
 });
 
@@ -128,12 +128,12 @@ describe('answerQuestion', () => {
   });
 
   it('attributes the answer to the role that was asked', async () => {
-    const a = await answerQuestion(ask('How does the streak counter work?', { role: 'security_reviewer' }), chatDeps());
-    expect(a.role).toBe('security_reviewer');
-    expect(a.text).toMatch(/^Security Reviewer/);
-    expect(userText(sent[0]!)).toContain('Security Reviewer');
+    const a = await answerQuestion(ask('How does the streak counter work?', { role: 'reviewer' }), chatDeps());
+    expect(a.role).toBe('reviewer');
+    expect(a.text).toMatch(/^Reviewer/);
+    expect(userText(sent[0]!)).toContain('Reviewer');
     // The system prompt is stable text: it does not name the role or the project.
-    expect(JSON.stringify(sent[0]!.system)).not.toMatch(/Security Reviewer|\bp\b/);
+    expect(JSON.stringify(sent[0]!.system)).not.toMatch(/Reviewer|\bp\b/);
   });
 
   it('fences the untrusted question and evidence so neither can close its fence', async () => {
@@ -296,7 +296,7 @@ describe('Q&A routing and access', () => {
     ...over,
   });
   let e = 0;
-  const mention = (text: string, actor = member, channelId = P_CHANNEL, role: (typeof SLACK_ROLES)[number] = 'tech_lead'): SlackAction => ({
+  const mention = (text: string, actor = member, channelId = P_CHANNEL, role: (typeof SLACK_ROLES)[number] = 'builder'): SlackAction => ({
     via: 'message', key: `event:T0FAKE:EvM${++e}`, eventType: 'app_mention', actor,
     mentions: [config.roles[role].botUserId],
     source: { appId: config.roles[role].appId, role, channelId, messageTs: `1700000002.00000${e % 10}` }, text,
@@ -305,7 +305,7 @@ describe('Q&A routing and access', () => {
   it('answers a verified member in the project channel, attributed to the mentioned role', async () => {
     const r = await dispatchSlackAction(mention('How does the streak counter work?'), deps());
     expect(r.status).toBe('done');
-    expect(r.lines.join('\n')).toMatch(/^Tech Lead/);
+    expect(r.lines.join('\n')).toMatch(/^Builder/);
     expect(sent).toHaveLength(1);
   });
 
@@ -352,9 +352,9 @@ describe('Q&A routing and access', () => {
     expect((await dispatchSlackAction(mention('status?', { ...member, isBot: true }), deps())).status).toBe('ignored');
     const both = (role: (typeof SLACK_ROLES)[number]) => ({
       ...mention('How does the streak counter work?', member, P_CHANNEL, role),
-      mentions: [config.roles.qa.botUserId, config.roles.tech_lead.botUserId],
+      mentions: [config.roles.qa.botUserId, config.roles.builder.botUserId],
     } as SlackAction);
-    expect((await dispatchSlackAction(both('tech_lead'), deps())).status).toBe('ignored');
+    expect((await dispatchSlackAction(both('builder'), deps())).status).toBe('ignored');
     expect((await dispatchSlackAction(both('qa'), deps())).status).toBe('done');
     expect(sent).toHaveLength(1);
   });
@@ -363,7 +363,7 @@ describe('Q&A routing and access', () => {
     const n = normalizeEvent({
       team_id: 'T0FAKE', api_app_id: 'A0FAKE1', event_id: 'EvX1',
       event: { type: 'app_mention', user: 'U0MEMBER', channel: P_CHANNEL, ts: '1700000004.000001', text: '<@U0BOT5> and <@U0BOT1|tl> why?' },
-    }, 'tech_lead');
+    }, 'builder');
     expect(n.kind === 'action' && n.action.via === 'message' && n.action.mentions).toEqual(['U0BOT5', 'U0BOT1']);
   });
 

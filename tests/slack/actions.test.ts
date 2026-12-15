@@ -368,14 +368,14 @@ describe('lesson cards', () => {
   it('accepts the bound proposal once and refuses an edited one', async () => {
     await appendProposals([proposal('P1'), proposal('P2')], home);
     const [p1, p2] = await readProposals(home);
-    const coach = { appId: config.roles.coach.appId, role: 'coach' as const, channelId: 'C0ANTON', messageTs: '1700000000.000200' };
-    const t1 = await registerActionCard({ kind: 'lesson-accept', role: 'coach', channelId: 'C0ANTON', proposal: { id: p1!.id, revision: proposalRevision(p1!) } }, { config, home });
+    const coach = { appId: config.roles.pm.appId, role: 'pm' as const, channelId: 'C0ANTON', messageTs: '1700000000.000200' };
+    const t1 = await registerActionCard({ kind: 'lesson-accept', role: 'pm', channelId: 'C0ANTON', proposal: { id: p1!.id, revision: proposalRevision(p1!) } }, { config, home });
     await attachCardMessage(t1, 'C0ANTON', coach.messageTs, { home });
     const r = await dispatchSlackAction({ via: 'card', key: 'card:l1', actor: owner, source: coach, token: t1 }, deps());
     expect(r.status).toBe('done');
     expect((await readLessons('build-backend', home)).map((l) => l.text)).toEqual(['Run tests P1']);
 
-    const t2 = await registerActionCard({ kind: 'lesson-accept', role: 'coach', channelId: 'C0ANTON', proposal: { id: p2!.id, revision: 'f'.repeat(64) } }, { config, home });
+    const t2 = await registerActionCard({ kind: 'lesson-accept', role: 'pm', channelId: 'C0ANTON', proposal: { id: p2!.id, revision: 'f'.repeat(64) } }, { config, home });
     await attachCardMessage(t2, 'C0ANTON', coach.messageTs, { home });
     expect((await dispatchSlackAction({ via: 'card', key: 'card:l2', actor: owner, source: coach, token: t2 }, deps())).status).toBe('stale');
     expect((await readProposals(home)).map((p) => p.id)).toEqual(['P2']);

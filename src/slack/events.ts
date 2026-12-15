@@ -1,4 +1,4 @@
-import type { SlackConfig, SlackRole } from './config.js';
+import { slackRoleFor, type SlackConfig, type SlackRole } from './config.js';
 import { antonHome } from '../core/paths.js';
 import type { PauseReason } from '../core/state.js';
 
@@ -14,34 +14,34 @@ const milestones = {
   'spec-questions': ['pm', 'The PM has questions about the spec'],
   'spec-reminder': ['pm', 'Reminder: the PM is still waiting for your answers'],
   'spec-stopped': ['pm', 'The PM turn stopped before it finished. Nothing was repeated'],
-  'plan-ready': ['tech_lead', 'Build plan ready'],
+  'plan-ready': ['builder', 'Build plan ready'],
   'build-handoff': [null, 'Build handoff complete'],
   'checks-complete': ['qa', 'Verification checks complete'],
   'delivery-ready': ['qa', 'Delivery was prepared for final review'],
   'screenshot-ready': ['qa', 'QA evidence selected for sharing'],
-  'code-review-complete': ['code_reviewer', 'Code review complete'],
-  'security-review-complete': ['security_reviewer', 'Security review complete'],
+  'code-review-complete': ['reviewer', 'Code review complete'],
+  'security-review-complete': ['reviewer', 'Security review complete'],
   'preview-expired': ['qa', 'Sandbox run expired'],
   'budget-warning': ['pm', 'Budget warning'],
   'budget-paused': ['pm', 'Job paused at the budget limit'],
   paused: ['pm', 'Job paused'],
-  'lesson-proposed': ['coach', 'Lesson proposed'],
+  'lesson-proposed': ['pm', 'Lesson proposed'],
   'bench-summary': ['pm', 'Benchmark summary'],
   'spend-warning': ['pm', 'Spending warning'],
   'spend-summary': ['pm', 'Weekly spend summary'],
   'unusual-burn': ['pm', 'This job is spending faster than usual'],
   'stage-progress': ['pm', 'Stage still running'],
-  'stage-started': ['tech_lead', 'Stage started'],
-  'agent-started': ['tech_lead', 'Agent started'],
+  'stage-started': ['builder', 'Stage started'],
+  'agent-started': ['builder', 'Agent started'],
   'plugin-updated': ['pm', 'Plugin configuration updated'],
 } as const satisfies Record<Milestone['kind'], readonly [SlackRole | null, string]>;
 
 /** Who does the work in each stage, and the fixed sentence announcing it. */
 const STAGE_STARTED = {
-  plan: { role: 'tech_lead', text: () => 'Planning started: the tech lead is breaking the spec into tasks' },
+  plan: { role: 'builder', text: () => 'Planning started: the tech lead is breaking the spec into tasks' },
   baseline: { role: 'qa', text: () => 'QA is recording the baseline before any change' },
   // Legacy: read from outbox files saved before agents announced themselves; no longer sent.
-  build: { role: 'tech_lead', text: (round: number) => `Build started (round ${round}): the build agents are working on the plan` },
+  build: { role: 'builder', text: (round: number) => `Build started (round ${round}): the build agents are working on the plan` },
   verify: { role: 'qa', text: (round: number) => `Verification started (round ${round}): QA is running the checks, then the code and security reviewers look at it` },
   deliver: { role: 'qa', text: () => 'Preparing the delivery for your review' },
 } as const satisfies Record<string, { role: SlackRole; text: (round: number) => string }>;
@@ -56,9 +56,9 @@ const AGENT_STARTED = {
 const AGENT_NAME = { infra: 'Infra', backend: 'Backend', frontend: 'Frontend', code_reviewer: 'The code reviewer', security_reviewer: 'The security reviewer' } as const;
 
 export function eventRole(event: Milestone): SlackRole {
-  if (event.kind === 'build-handoff') return event.role;
+  if (event.kind === 'build-handoff') return slackRoleFor(event.role);
   if (event.kind === 'stage-started') return STAGE_STARTED[event.stage].role;
-  if (event.kind === 'agent-started') return event.agent;
+  if (event.kind === 'agent-started') return slackRoleFor(event.agent);
   return milestones[event.kind][0];
 }
 

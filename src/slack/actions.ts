@@ -70,7 +70,7 @@ const PREVIEW_KINDS: readonly CardKind[] = ['preview-run', 'preview-stop', 'open
 /** Cards whose click opens a form; the submission carries the input. */
 const MODAL_KINDS: readonly CardKind[] = ['reject', 'spec-revise', 'accept-risk', 'lesson-edit', 'resume'];
 /** Roles whose apps have interactivity enabled in the manifest. */
-const INTERACTIVE_ROLES: readonly SlackRole[] = ['pm', 'qa', 'coach'];
+const INTERACTIVE_ROLES: readonly SlackRole[] = ['pm', 'qa'];
 
 /** The typed operations the router runs. */
 export type Operation =

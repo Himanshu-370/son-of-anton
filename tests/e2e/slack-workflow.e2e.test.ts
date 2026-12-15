@@ -283,8 +283,8 @@ describe.skipIf(!fakeE2E)('Slack workflow with fake agents in a fake workspace',
 
       // 4. Role Q&A: a member asks the Tech Lead; status is free; a redelivery is answered once.
       const asked = replies.length;
-      await event({ type: 'app_mention', user: MEMBER, channel: cliChannel, text: `<@${config.roles.tech_lead.botUserId}> how does the counter work?` }, 'tech_lead', 'EvE2EQ1');
-      await event({ type: 'app_mention', user: MEMBER, channel: cliChannel, text: `<@${config.roles.tech_lead.botUserId}> how does the counter work?` }, 'tech_lead', 'EvE2EQ1');
+      await event({ type: 'app_mention', user: MEMBER, channel: cliChannel, text: `<@${config.roles.builder.botUserId}> how does the counter work?` }, 'tech_lead', 'EvE2EQ1');
+      await event({ type: 'app_mention', user: MEMBER, channel: cliChannel, text: `<@${config.roles.builder.botUserId}> how does the counter work?` }, 'tech_lead', 'EvE2EQ1');
       await handler.idle();
       expect(modelCalls).toHaveLength(1);
       expect(replies.slice(asked).filter((r) => r.startsWith('Tech Lead:'))).toHaveLength(1);
@@ -490,7 +490,7 @@ describe.skipIf(!paid)('Role Q&A with a real model (paid, about $0.01)', () => {
       });
       await writeFile(join(dir, 'spec.md'), 'A habit tracker. A streak counts consecutive days with the habit done.\n');
       const answer = await answerQuestion({
-        teamId: 'T0PAID', userId: 'U0PAID', role: 'tech_lead', project: 'paid-check',
+        teamId: 'T0PAID', userId: 'U0PAID', role: 'builder', project: 'paid-check',
         question: 'What does a streak count?', requestKey: `event:T0PAID:EvPaid${Date.now()}`,
       }, { home, client: anthropicChatClient });
       expect(answer.status).toBe('answered');

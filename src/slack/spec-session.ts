@@ -349,9 +349,9 @@ export async function composeSlackMessage(event: Milestone, deps: ComposeDeps): 
     const sections = [];
     for (const p of proposals) {
       const proposal = { id: p.id, revision: proposalRevision(p) };
-      const buttons = [await card({ kind: 'lesson-accept', role: 'coach', proposal }, 'Accept', 'primary')];
-      if (p.kind === 'lesson') buttons.push(await card({ kind: 'lesson-edit', role: 'coach', proposal }, 'Edit…'));
-      buttons.push(await card({ kind: 'lesson-reject', role: 'coach', proposal }, 'Reject'));
+      const buttons = [await card({ kind: 'lesson-accept', role: 'pm', proposal }, 'Accept', 'primary')];
+      if (p.kind === 'lesson') buttons.push(await card({ kind: 'lesson-edit', role: 'pm', proposal }, 'Edit…'));
+      buttons.push(await card({ kind: 'lesson-reject', role: 'pm', proposal }, 'Reject'));
       const what = p.kind === 'lesson' ? `Lesson for ${p.target ?? '?'}: ${p.text ?? ''}` : `Plugin for ${p.stage ?? '?'}: ${p.plugin ?? ''}`;
       sections.push({ text: `${what}\nWhy: ${p.why}`, buttons });
     }

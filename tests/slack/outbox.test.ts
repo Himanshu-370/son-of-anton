@@ -13,7 +13,7 @@ import type { SlackConfig } from '../../src/slack/config.js';
 
 const config = {
   teamId: 'T123', ownerId: 'U123', channelId: 'C123',
-  roles: Object.fromEntries(['pm', 'tech_lead', 'frontend', 'backend', 'infra', 'qa', 'code_reviewer', 'security_reviewer', 'coach']
+  roles: Object.fromEntries(['pm', 'builder', 'qa', 'reviewer']
     .map((role, i) => [role, { appId: `A${i}123`, botUserId: `U${i}123` }])),
 } as SlackConfig;
 
@@ -134,7 +134,7 @@ describe('Slack outbox', () => {
     for (let i = 0; i < 3; i++, time += 1000) await drain();
     expect(transport.createProjectChannel).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ role: 'pm', name: 'proj-demo', ownerId: 'U123' }));
     expect(transport.postMessage.mock.calls.map(([m]) => [m.role, m.channelId, m.threadTs])).toEqual([
-      ['pm', 'C456', undefined], ['tech_lead', 'C456', '123.1'], ['infra', 'C456', '123.1'],
+      ['pm', 'C456', undefined], ['builder', 'C456', '123.1'], ['builder', 'C456', '123.1'],
     ]);
   });
 

@@ -161,7 +161,7 @@ export function createSlackTransport(config: SlackConfig, deps: TransportDeps): 
 }
 
 /** Roles whose manifests enable interactivity (see manifests.ts). */
-const INTERACTIVE: readonly SlackRole[] = ['pm', 'qa', 'coach'];
+const INTERACTIVE: readonly SlackRole[] = ['pm', 'qa'];
 
 /**
  * `inbound` receives owner commands, card clicks and messages. Without it, the PM only points to the CLI.

@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { antonHome, jobDir } from '../core/paths.js';
 import { loadSecrets } from '../core/secrets.js';
-import { SLACK_ROLES, channelIdSchema, slackDirectory, teamIdSchema, userIdSchema, type SlackConfig, type SlackRole } from './config.js';
+import { slackRoleSchema, channelIdSchema, slackDirectory, teamIdSchema, userIdSchema, type SlackConfig, type SlackRole } from './config.js';
 import { ArtifactPreparationError, requireCheckedFile, requireSlackArtifact, type ArtifactSelection, type SlackArtifact } from './artifacts.js';
 import { sanitizeSlackText } from './text.js';
 import { MilestoneSchema, eventRole, eventText, type Milestone } from './events.js';
@@ -20,7 +20,7 @@ const userId = userIdSchema.max(32);
 const channelId = channelIdSchema.max(32);
 const fileId = z.string().regex(/^F[A-Z0-9]{2,31}$/);
 const ts = z.string().regex(/^\d{1,16}\.\d{1,6}$/);
-const role = z.enum(SLACK_ROLES);
+const role = slackRoleSchema;
 const marker = z.string().regex(/^anton-[a-f0-9]{64}$/);
 const channelRequest = z.strictObject({
   teamId, ownerId: userId, botUserId: userId, role: z.literal('pm'), name: z.string().regex(/^proj-[a-z0-9-]{1,72}$/), marker,
@@ -196,7 +196,9 @@ async function updateStore(loc: StoreLocation, mutate: (store: Store) => false |
 function eventId(event: Milestone): string {
   return hash(JSON.stringify([
     event.scope === 'job' ? event.project : null, event.scope === 'job' ? event.jobId : null,
-    eventRole(event), event.kind, event.occurrence,
+    // Several agents share one bot, so the agent itself keeps their messages apart.
+    event.kind === 'build-handoff' ? event.role : event.kind === 'agent-started' ? event.agent : eventRole(event),
+    event.kind, event.occurrence,
   ]));
 }
 
