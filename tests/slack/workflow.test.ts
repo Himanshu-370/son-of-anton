@@ -1048,6 +1048,16 @@ describe('views', () => {
     expect(view.text.length).toBeLessThanOrEqual(3000);
   });
 
+  it('keeps every card form within Slack\'s input limit (max_length 1 to 3000), or Slack refuses to open it', () => {
+    for (const kind of ['reject', 'spec-revise', 'accept-risk', 'lesson-edit', 'resume'] as const) {
+      const view = cardModal(kind, { token: 'c'.repeat(32), channelId: PROJECT_CHANNEL, messageTs: '1700000000.000100' }, 'x'.repeat(5000));
+      const input = (view.blocks[0] as { element: { max_length: number; initial_value?: string } }).element;
+      expect(input.max_length, kind).toBeGreaterThanOrEqual(1);
+      expect(input.max_length, kind).toBeLessThanOrEqual(3000);
+      expect(input.initial_value?.length ?? 0, kind).toBeLessThanOrEqual(input.max_length);
+    }
+  });
+
   it('round-trips modal input through a view submission', () => {
     const view = cardModal('reject', { token: 'c'.repeat(32), channelId: PROJECT_CHANNEL, messageTs: '1700000000.000100' });
     expect(view.type).toBe('modal');
@@ -1136,6 +1146,27 @@ describe('posting cards and opening modals', () => {
 
     const budget = await composeSlackMessage(paused('budget_cap', 3), { config, home, channelId: PROJECT_CHANNEL });
     expect(budget?.text).toContain('budget limit');
+  });
+
+  it('tells the user and logs Slack\'s error code when the form cannot be opened', async () => {
+    const { createInboundHandler } = await import('../../src/slack/inbound.js');
+    const logs: string[] = [];
+    const replies: { text?: string }[] = [];
+    const h = createInboundHandler({
+      dispatch: async () => ({ status: 'done', lines: ['ok'] }),
+      prepareModal: async () => ({ kind: 'modal', view: cardModal('spec-revise', { token: 'd'.repeat(32), channelId: PROJECT_CHANNEL, messageTs: '1700000000.000100' }) }),
+      log: (m) => logs.push(m),
+    });
+    const click = {
+      type: 'block_actions', team: { id: 'T0FAKE' }, user: { id: 'U0OWNER' }, api_app_id: QA_APP, channel: { id: PROJECT_CHANNEL },
+      container: { message_ts: '1700000000.000100' }, trigger_id: '123.456.abc',
+      actions: [{ action_id: 'anton_1', value: 'd'.repeat(32), action_ts: '1700000000.000200' }],
+    };
+    await h.action(click, 'qa', async () => undefined, async (r) => { replies.push(r as { text?: string }); },
+      async () => { throw Object.assign(new Error('An API error occurred: invalid_arguments'), { data: { error: 'invalid_arguments' } }); });
+    await h.idle();
+    expect(logs).toContain('Slack form failed to open: invalid_arguments');
+    expect(JSON.stringify(replies)).toContain('could not open the form');
   });
 
   it('opens the modal from the click without dispatching; the submission dispatches once', async () => {

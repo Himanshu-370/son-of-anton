@@ -247,7 +247,12 @@ export function createInboundHandler(deps: {
       const decision = await deps.prepareModal(action).catch((): ModalDecision => ({ kind: 'refused', result: { status: 'failed', lines: [] } }));
       if (decision.kind === 'modal') {
         if (!action.triggerId || !openView) return reply(respond, { status: 'refused', lines: ['Anton could not open the form. Try again.'] });
-        await openView(action.triggerId, decision.view).catch(() => reply(respond, { status: 'refused', lines: ['Anton could not open the form. Try again.'] }));
+        await openView(action.triggerId, decision.view).catch((e: unknown) => {
+          // Slack's error code only (for example expired_trigger_id or invalid_arguments), never the payload.
+          const code = (e as { data?: { error?: unknown } })?.data?.error;
+          log(`Slack form failed to open${typeof code === 'string' && /^[a-z_]{1,60}$/.test(code) ? `: ${code}` : '.'}`);
+          return reply(respond, { status: 'refused', lines: ['Anton could not open the form. Try again.'] });
+        });
         return;
       }
       if (decision.kind !== 'direct') return reply(respond, decision.result, card);
