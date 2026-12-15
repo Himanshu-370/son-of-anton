@@ -13,6 +13,7 @@ import { loadAcceptedRisks } from '../security/risks.js';
 import type { SecurityFinding } from '../security/review.js';
 import { saveState, transition, type JobState } from '../core/state.js';
 import type { CheckResult } from '../kits/types.js';
+import { readConflicts } from './conflicts.js';
 import { failuresPath, FailureItemSchema } from './qa.js';
 import { assertEvidenceDir, assertJobDir, listVerifyCopies } from './verify.js';
 import type { Plan } from './plan.js';
@@ -92,6 +93,16 @@ type ReviewSections = {
 async function readSections(path: string): Promise<ReviewSections> {
   const raw = await readOptional(path);
   return raw ? (JSON.parse(raw) as ReviewSections) : {};
+}
+
+/** Reviewer requests a developer could not apply because an acceptance check forbids them. */
+function notAppliedSection(lines: string[]): string[] {
+  if (!lines.length) return [];
+  return [
+    '## Requests not applied', '',
+    'The acceptance checks are the contract. These requests clashed with a check, so the check won. To change one, start a change job with a new spec.',
+    '', ...lines.map((l) => `- ${l}`), '',
+  ];
 }
 
 function codeReviewSection(sections: ReviewSections): string[] {
@@ -319,6 +330,7 @@ export async function runDeliver(
     '',
     ...costSection(costs.costs, costRefused, costs.clean, usage, usageRefused),
     '',
+    ...notAppliedSection(await readConflicts(ctx.jobDir)),
     ...notDoneSection(spec, outcome.results, outcome.runOk),
     '',
   ].join('\n');

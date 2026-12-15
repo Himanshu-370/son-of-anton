@@ -101,6 +101,17 @@ describe('runDeliver', () => {
     expect(h).not.toHaveProperty('firstTryPass');
   });
 
+  it('deliver: REPORT.md lists requests a check forbids, and has no such section otherwise', async () => {
+    const run = () => runDeliver(ctx, spec, plan, { results, runOk: true }, { tag: vi.fn(async () => {}), listTags: async () => [] });
+    await run();
+    expect(await readFile(join(ctx.jobDir, 'REPORT.md'), 'utf8')).not.toContain('## Requests not applied');
+    await writeFile(join(ctx.jobDir, 'conflicts.md'), '- Green page background: blocked by AC-10 (background is #fdf8f0)\n');
+    await run();
+    const md = await readFile(join(ctx.jobDir, 'REPORT.md'), 'utf8');
+    expect(md).toContain('## Requests not applied');
+    expect(md).toContain('- Green page background: blocked by AC-10 (background is #fdf8f0)');
+  });
+
   it('deliver: REPORT.md contains the acceptance table with every AC id and the How to run section', async () => {
     await writeFile(join(ctx.jobDir, 'cost.json'), JSON.stringify({ spec: 0.5, plan: 0.25, build: 0.75 }));
     await writeFile(join(ctx.jobDir, 'questions.md'), '- Assumed integers only.\n');

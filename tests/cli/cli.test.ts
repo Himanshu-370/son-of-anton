@@ -278,6 +278,13 @@ describe('anton reject', () => {
     expect(h.spawned).toEqual(['p']);
   });
 
+  it('a reject clears the previous list of requests a check forbade', async () => {
+    const { dir } = await project('p', { stage: 'awaiting_final_review', round: 2 });
+    await writeFile(join(dir, 'conflicts.md'), '- old request: blocked by AC-1\n');
+    expect(await rejectCommand('p', { notes: 'new notes' }, harness().deps)).toBe(0);
+    await expect(readFile(join(dir, 'conflicts.md'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('reject increments rejects', async () => {
     const { dir } = await project('p', { stage: 'awaiting_final_review', round: 2 });
     expect(await rejectCommand('p', { notes: 'x' }, harness().deps)).toBe(0);

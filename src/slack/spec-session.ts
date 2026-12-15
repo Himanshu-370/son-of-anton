@@ -1,5 +1,7 @@
 import { homedir } from 'node:os';
+import { readConflicts } from '../stages/conflicts.js';
 import { PlanSchema } from '../stages/plan.js';
+import { sanitizeSlackText } from './text.js';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -315,9 +317,14 @@ export async function composeSlackMessage(event: Milestone, deps: ComposeDeps): 
     for (const f of open) {
       sections.push({ text: `${f.id}: ${f.title}`, buttons: [await card({ kind: 'accept-risk', role: 'qa', target, findingId: f.id }, `Accept risk ${f.id}…`)] });
     }
+    // Requests from a reject that an acceptance check forbids: say so, instead of looking like they were ignored.
+    const notApplied = (await readConflicts(job.jobDir).catch(() => [])).slice(0, 3).map((l) => `• ${sanitizeSlackText(l, 250)}`);
     const view = renderReview({ kind: 'delivery', project: event.project, jobId: event.jobId }, {
       mention, title: `Delivery ${event.occurrence.slice('delivered-'.length)} is ready for final review`,
-      lines: [`Folder: ${folder}`, 'Review REPORT.md on the Mac or the evidence in this thread. Run it to try it in a sandbox.'], buttons, sections,
+      lines: [
+        `Folder: ${folder}`, 'Review REPORT.md on the Mac or the evidence in this thread. Run it to try it in a sandbox.',
+        ...(notApplied.length ? ['Not applied, because an acceptance check forbids it (use /anton change to change the check):', ...notApplied] : []),
+      ], buttons, sections,
     });
     return { ...view, cards: tokens };
   }
