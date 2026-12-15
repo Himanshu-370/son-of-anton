@@ -487,6 +487,37 @@ it('does not reconstruct a delivery that progresses while the revision is being 
   expect((await inspect()).entries).toHaveLength(0);
 });
 
+describe('job thread title', () => {
+  const firstPost = async () => {
+    await publish({ ...job, kind: 'plan-ready', occurrence: 'plan' });
+    for (let i = 0; i < 3; i++, time += 1000) await drain();
+    return transport.postMessage.mock.calls[0]![0].text as string;
+  };
+  it('names the job after the spec title, so the thread starts with what it is about', async () => {
+    const dir = await createProjectFiles();
+    await writeFile(join(dir, 'spec.json'), JSON.stringify({ title: 'Unit Converter' }));
+    expect(await firstPost()).toBe('Job 1: Unit Converter');
+  });
+  it('falls back to the first line of the description before a spec exists, kept short and on one line', async () => {
+    const dir = await createProjectFiles();
+    await writeFile(join(dir, 'description.txt'), `  A one-page   unit converter.\nSecond line ${'x'.repeat(200)}`);
+    const text = await firstPost();
+    expect(text).toBe('Job 1: A one-page unit converter.');
+    expect(text.length).toBeLessThanOrEqual(90);
+  });
+  it('never lets a title ping the channel', async () => {
+    const dir = await createProjectFiles();
+    await writeFile(join(dir, 'spec.json'), JSON.stringify({ title: 'Hi <!channel> @here <@U123>' }));
+    const text = await firstPost();
+    expect(text).not.toMatch(/<|@here|@channel/);
+    expect(text.startsWith('Job 1: Hi')).toBe(true);
+  });
+  it('is just the job number when there is neither', async () => {
+    await createProjectFiles();
+    expect(await firstPost()).toBe('Job 1');
+  });
+});
+
 it('skips a recovered checkpoint after state progresses and sends the next queued milestone', async () => {
   const dir = await createProjectFiles();
   const state = { project: 'demo', jobId: '1-init', stage: 'awaiting_spec_approval', round: 0, maxRounds: 3,
@@ -530,7 +561,7 @@ it('replays captured checkpoints in order after an offline job progresses', asyn
     ['sent', undefined], ['sent', undefined], ['sent', undefined],
   ]);
   expect(transport.postMessage.mock.calls.map(([request]) => request.text)).toEqual([
-    'Job 1',
+    'Job 1: Demo',
     'Spec was prepared for approval. Review it on the Mac, then run: anton approve demo',
     'Build plan ready',
     'Delivery was prepared for final review. Review it on the Mac, then run: anton approve demo',
