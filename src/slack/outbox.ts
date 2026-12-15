@@ -8,6 +8,7 @@ import { antonHome, jobDir } from '../core/paths.js';
 import { loadSecrets } from '../core/secrets.js';
 import { SLACK_ROLES, channelIdSchema, slackDirectory, teamIdSchema, userIdSchema, type SlackConfig, type SlackRole } from './config.js';
 import { ArtifactPreparationError, requireCheckedFile, requireSlackArtifact, type ArtifactSelection, type SlackArtifact } from './artifacts.js';
+import { sanitizeSlackText } from './text.js';
 import { MilestoneSchema, eventRole, eventText, type Milestone } from './events.js';
 import { acquireOutboxLock, OutboxLockBusy } from './outbox-lock.js';
 import { checkpointFreshness, registeredProjects } from './reconcile.js';
@@ -314,6 +315,27 @@ async function artifactOperation(
   return { claim: { kind: 'artifact', request }, artifact, savedArtifact: { selection, sha256 } };
 }
 
+/** "Job 1: Unit Converter": the thread's first line says what the job is. Plain "Job 1" when nothing readable is found. */
+async function threadTitle(event: Extract<Milestone, { scope: 'job' }>, deps: DrainOutboxDeps): Promise<string> {
+  const plain = `Job ${event.jobId.split('-')[0]}`;
+  try {
+    const project = (await registeredProjects(deps.home ?? antonHome())).find(({ name }) => name === event.project);
+    if (!project) return plain;
+    const read = (file: string, max: number) => requireCheckedFile(project.repoPath, ['.anton', 'jobs', event.jobId, file], max).then((b) => b.toString('utf8'));
+    let title: string | undefined;
+    try {
+      const spec = z.object({ title: z.string() }).safeParse(JSON.parse(await read('spec.json', 64 * 1024)));
+      if (spec.success) title = spec.data.title;
+    } catch { /* no spec yet */ }
+    // Before the spec exists the owner's own description names the job.
+    title ??= await read('description.txt', 16 * 1024).catch(() => undefined);
+    const line = sanitizeSlackText(title?.split('\n').find((l) => l.trim()), 70).trim();
+    return line ? `${plain}: ${line}` : plain;
+  } catch {
+    return plain;
+  }
+}
+
 async function nextOperation(entry: Entry, store: Store, deps: DrainOutboxDeps): Promise<Operation | undefined> {
   const { config } = deps;
   const { event } = entry;
@@ -335,7 +357,7 @@ async function nextOperation(entry: Entry, store: Store, deps: DrainOutboxDeps):
   const flags = { unfurlLinks: false, unfurlMedia: false } as const;
   if (threadNeeded && event.scope === 'job') {
     return { claim: { kind: 'thread', request: {
-      ...dest, ...flags, text: `Job ${event.jobId.split('-')[0]}`, marker: markerFor(...identity, 'thread', channel, key),
+      ...dest, ...flags, text: await threadTitle(event, deps), marker: markerFor(...identity, 'thread', channel, key),
     } } };
   }
   if (!entry.messageTs) {
