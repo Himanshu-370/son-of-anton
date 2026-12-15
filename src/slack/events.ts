@@ -32,6 +32,7 @@ const milestones = {
   'unusual-burn': ['pm', 'This job is spending faster than usual'],
   'stage-progress': ['pm', 'Stage still running'],
   'stage-started': ['tech_lead', 'Stage started'],
+  'agent-started': ['tech_lead', 'Agent started'],
   'plugin-updated': ['pm', 'Plugin configuration updated'],
 } as const satisfies Record<Milestone['kind'], readonly [SlackRole | null, string]>;
 
@@ -39,14 +40,23 @@ const milestones = {
 const STAGE_STARTED = {
   plan: { role: 'tech_lead', text: () => 'Planning started: the tech lead is breaking the spec into tasks' },
   baseline: { role: 'qa', text: () => 'QA is recording the baseline before any change' },
-  build: { role: 'tech_lead', text: (round: number) => `Build started (round ${round}): the build agents are working on the plan` },
   verify: { role: 'qa', text: (round: number) => `Verification started (round ${round}): QA is running the checks, then the code and security reviewers look at it` },
   deliver: { role: 'qa', text: () => 'Preparing the delivery for your review' },
 } as const satisfies Record<string, { role: SlackRole; text: (round: number) => string }>;
 
+const AGENT_STARTED = {
+  infra: 'Infra started: setting up the project, tooling and tests',
+  backend: 'Backend started: building the API and data rules',
+  frontend: 'Frontend started: building the screens and styling',
+  code_reviewer: 'Code review started: the code reviewer is reading the changes',
+  security_reviewer: 'Security review started: the security reviewer is checking the changes',
+} as const;
+const AGENT_NAME = { infra: 'Infra', backend: 'Backend', frontend: 'Frontend', code_reviewer: 'The code reviewer', security_reviewer: 'The security reviewer' } as const;
+
 export function eventRole(event: Milestone): SlackRole {
   if (event.kind === 'build-handoff') return event.role;
   if (event.kind === 'stage-started') return STAGE_STARTED[event.stage].role;
+  if (event.kind === 'agent-started') return event.agent;
   return milestones[event.kind][0];
 }
 
@@ -64,6 +74,9 @@ export const PAUSE_TEXT: Record<PauseReason, string> = {
 export function eventText(event: Milestone): string {
   if (event.kind === 'preview-expired') return `The sandbox run of ${event.project} stopped after 30 minutes.`;
   if (event.kind === 'stage-started') return STAGE_STARTED[event.stage].text(event.round);
+  if (event.kind === 'agent-started') {
+    return event.mode === 'fix' ? `${AGENT_NAME[event.agent]} is fixing the reported issues (round ${event.round})` : AGENT_STARTED[event.agent];
+  }
   if (event.kind === 'stage-progress') {
     const name = event.stage === 'build' ? 'Build' : 'Verify';
     return `${name} is still running (round ${event.round}, ${event.minutes} min in, $${event.spentUsd.toFixed(2)} spent so far)`;

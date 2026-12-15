@@ -141,6 +141,13 @@ async function readPersistedReport(jobDir: string): Promise<string | undefined> 
  * present): one session per area with failures, in AREA_ORDER, skipping areas in state.completedFixAreas.
  * Ends by transitioning to verify.
  */
+/** Fire and forget: a slow or missing Slack must never delay the build. */
+function announce(state: JobState, agent: 'infra' | 'backend' | 'frontend', mode: 'build' | 'fix'): void {
+  void publishJobMilestone(state, {
+    kind: 'agent-started', agent, mode, round: state.round, occurrence: `${agent}-r${state.round}-x${state.rejects ?? 0}-${mode}`,
+  });
+}
+
 export async function runBuild(
   ctx: StageCtx,
   spec: SpecDoc,
@@ -200,6 +207,7 @@ export async function runBuild(
     for (const [area, text] of fixes) {
       if (state.completedFixAreas?.includes(area)) continue;
       const handoffs = await readHandoffs(ctx.jobDir);
+      announce(state, area, 'fix');
       await session(fixPrompt({ ...ctx, state }, plan, area, text, handoffs, spec), area);
       await commit(ctx.repo, `fix: round ${state.round} (${area})`, ctx.secrets);
       state = { ...state, completedFixAreas: [...(state.completedFixAreas ?? []), area] };
@@ -214,6 +222,8 @@ export async function runBuild(
       if (state.completedTasks.includes(task.id)) continue;
       const isLastOfArea = ordered.filter((t) => t.area === task.area).at(-1)!.id === task.id;
       const handoffs = await readHandoffs(ctx.jobDir);
+      // First unfinished task of an area nobody has worked on yet: the area announces itself once.
+      if (!ordered.some((t) => t.area === task.area && state.completedTasks.includes(t.id))) announce(state, task.area, 'build');
       await session(taskPrompt({ ...ctx, state }, spec, plan, task, handoffs, isLastOfArea), task.area);
       await commit(ctx.repo, `${task.id}: ${task.title}`, ctx.secrets);
       state = { ...state, completedTasks: [...state.completedTasks, task.id] };

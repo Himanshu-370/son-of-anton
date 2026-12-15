@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { StageCtx } from '../../src/agent/host-runner.js';
 import { loadState, type JobState } from '../../src/core/state.js';
+import { registerMilestoneSink } from '../../src/core/milestones.js';
 import type { CheckResult, Kit, VerifyContext, VerifyOutcome } from '../../src/kits/types.js';
 import type { Plan } from '../../src/stages/plan.js';
 import type { SpecDoc } from '../../src/stages/spec.js';
@@ -98,6 +99,18 @@ describe('runVerify', () => {
       round: 1, results: [pass('AC-1'), pass('AC-2')], runOk: true,
       reviewedFiles: [], review: { findings: [] }, security: { findings: [], unavailable: [] },
     });
+  });
+
+  it('announces the code review and then the security review, only when the checks pass', async () => {
+    const seen: string[] = [];
+    registerMilestoneSink(async (e) => { const m = e as { kind: string; agent?: string }; if (m.kind === 'agent-started') seen.push(m.agent!); });
+    try {
+      await runVerify(ctx, allPass(), spec, plan, fakeDeps());
+      expect(seen).toEqual(['code_reviewer', 'security_reviewer']);
+      seen.length = 0;
+      await runVerify(ctx, kit({ results: [pass('AC-1'), fail('AC-2')], runOk: true, failureReport: '' }), spec, plan, fakeDeps());
+      expect(seen).toEqual([]);
+    } finally { registerMilestoneSink(undefined); }
   });
 
   it('verify: all pass but runOk false → not passed, back to build', async () => {

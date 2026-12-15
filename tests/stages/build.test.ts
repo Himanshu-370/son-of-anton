@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import { loadState, saveState, type JobState } from '../../src/core/state.js';
 import { failuresPath, type FailureItem } from '../../src/stages/qa.js';
 import { runBuild } from '../../src/stages/build.js';
 import { loadPrompt } from '../../src/stages/prompts.js';
+import { registerMilestoneSink } from '../../src/core/milestones.js';
 import type { Plan } from '../../src/stages/plan.js';
 import type { SpecDoc } from '../../src/stages/spec.js';
 
@@ -81,6 +82,47 @@ describe('runBuild', () => {
     expect(p).toContain('implement sum');
     expect(p).toContain('pytest --junitxml="$ANTON_JUNIT"');
     expect(p).toMatch(/run this task's tests before finishing/i);
+  });
+
+  describe('agent start notices', () => {
+    const multi: Plan = {
+      commands: plan.commands,
+      tasks: [
+        { id: 'T1', title: 'scaffold', acceptanceChecks: [], instructions: 'x', area: 'infra' },
+        { id: 'T2', title: 'api', acceptanceChecks: ['AC-1'], instructions: 'x', area: 'backend' },
+        { id: 'T3', title: 'more api', acceptanceChecks: [], instructions: 'x', area: 'backend' },
+        { id: 'T4', title: 'screen', acceptanceChecks: [], instructions: 'x', area: 'frontend' },
+      ],
+    };
+    const collect = () => {
+      const seen: string[] = [];
+      registerMilestoneSink(async (e) => {
+        const m = e as { kind: string; agent?: string; mode?: string; round?: number; occurrence?: string };
+        if (m.kind === 'agent-started') seen.push(`${m.agent}:${m.mode}:${m.round}:${m.occurrence}`);
+      });
+      return seen;
+    };
+    afterEach(() => registerMilestoneSink(undefined));
+
+    it('each area announces once, before its first task, not once per task', async () => {
+      const seen = collect();
+      await runBuild(ctx, spec, multi, undefined, fakes().deps);
+      expect(seen).toEqual(['infra:build:1:infra-r1-x0-build', 'backend:build:1:backend-r1-x0-build', 'frontend:build:1:frontend-r1-x0-build']);
+    });
+    it('a resume in the middle of an area does not announce it again', async () => {
+      const seen = collect();
+      ctx = { ...ctx, state: baseState({ completedTasks: ['T1', 'T2'] }) };
+      await runBuild(ctx, spec, multi, undefined, fakes().deps);
+      expect(seen).toEqual(['frontend:build:1:frontend-r1-x0-build']);
+    });
+    it('a fix round announces each area that has fixes, as fixing', async () => {
+      const seen = collect();
+      ctx = { ...ctx, state: baseState({ round: 2, completedTasks: ['T1', 'T2', 'T3', 'T4'] }) };
+      await mkdir(join(ctx.jobDir, 'evidence'), { recursive: true });
+      await writeFile(failuresPath(ctx.jobDir), JSON.stringify([{ area: 'backend', kind: 'run', id: 'run:failed', text: 'BACKEND-ONLY' }]));
+      await runBuild(ctx, spec, multi, undefined, fakes().deps);
+      expect(seen).toEqual(['backend:fix:2:backend-r2-x0-fix']);
+    });
   });
 
   it('build in fix mode starts exactly one session whose prompt contains the trimmed failure report', async () => {

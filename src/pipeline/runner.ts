@@ -269,11 +269,14 @@ export async function runUnattended(project: string, deps: RunnerDeps = {}): Pro
 
       while (ACTIVE_STAGES.includes(state.stage)) {
         log(`stage: ${state.stage} (round ${state.round})`);
-        // Fire and forget: a slow or missing Slack must never delay the stage.
-        void publishJobMilestone(state, {
-          kind: 'stage-started', occurrence: `${state.stage}-r${state.round}-p${state.pauses ?? 0}`,
-          stage: state.stage as 'plan' | 'baseline' | 'build' | 'verify' | 'deliver', round: state.round,
-        }, deps.publishMilestone);
+        // Fire and forget: a slow or missing Slack must never delay the stage. Build is announced by
+        // each area as it starts (stages/build.ts), so the Tech Lead stays quiet there.
+        if (state.stage !== 'build') {
+          void publishJobMilestone(state, {
+            kind: 'stage-started', occurrence: `${state.stage}-r${state.round}-p${state.pauses ?? 0}`,
+            stage: state.stage as 'plan' | 'baseline' | 'verify' | 'deliver', round: state.round,
+          }, deps.publishMilestone);
+        }
         switch (state.stage) {
           case 'plan': {
             const r = await runPlan(ctx('plan'), await getSpec());

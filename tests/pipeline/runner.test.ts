@@ -146,10 +146,10 @@ describe('runUnattended', () => {
       .map(([e]) => e as { kind: string; stage?: string; round?: number; occurrence?: string })
       .filter((e) => e.kind === 'stage-started')
       .map((e) => `${e.stage}:${e.round}:${e.occurrence}`);
-    // The fake verify fails once, so the run has a second round: each round announces its own build and verify.
+    // The fake verify fails once, so the run has a second round. The build stage is announced by
+    // the area agents (see the build tests), not here.
     expect(started).toEqual([
-      'plan:0:plan-r0-p0', 'build:1:build-r1-p0', 'verify:1:verify-r1-p0',
-      'build:2:build-r2-p0', 'verify:2:verify-r2-p0', 'deliver:2:deliver-r2-p0',
+      'plan:0:plan-r0-p0', 'verify:1:verify-r1-p0', 'verify:2:verify-r2-p0', 'deliver:2:deliver-r2-p0',
     ]);
   });
 

@@ -6,7 +6,7 @@ const event = (stage: string, extra = {}) => ({ ...base, stage, occurrence: `${s
 
 describe('stage-started milestone', () => {
   it('is accepted for every active stage', () => {
-    for (const stage of ['plan', 'baseline', 'build', 'verify', 'deliver']) {
+    for (const stage of ['plan', 'baseline', 'verify', 'deliver']) {
       expect(MilestoneSchema.safeParse(event(stage)).success, stage).toBe(true);
     }
   });
@@ -18,13 +18,11 @@ describe('stage-started milestone', () => {
   it('says who is working, in fixed words with only the round from the job', () => {
     expect(eventText(MilestoneSchema.parse(event('plan')))).toBe('Planning started: the tech lead is breaking the spec into tasks');
     expect(eventText(MilestoneSchema.parse(event('baseline')))).toBe('QA is recording the baseline before any change');
-    expect(eventText(MilestoneSchema.parse(event('build', { round: 2, occurrence: 'build-r2-p0' })))).toBe('Build started (round 2): the build agents are working on the plan');
     expect(eventText(MilestoneSchema.parse(event('verify')))).toBe('Verification started (round 1): QA is running the checks, then the code and security reviewers look at it');
     expect(eventText(MilestoneSchema.parse(event('deliver')))).toBe('Preparing the delivery for your review');
   });
   it('is posted by the role that does the work', () => {
     expect(eventRole(MilestoneSchema.parse(event('plan')))).toBe('tech_lead');
-    expect(eventRole(MilestoneSchema.parse(event('build')))).toBe('tech_lead');
     expect(eventRole(MilestoneSchema.parse(event('verify')))).toBe('qa');
   });
 });
