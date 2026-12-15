@@ -148,6 +148,13 @@ export async function assertEvidenceDir(repo: string, jobDir: string, opts: { cr
   if (got !== want) throw new Error(`Refusing to verify: evidence folder ${got} is not inside ${want}`);
 }
 
+/** Fire and forget: a slow or missing Slack must never delay the review. */
+function announce(state: JobState, agent: 'code_reviewer' | 'security_reviewer'): void {
+  void publishJobMilestone(state, {
+    kind: 'agent-started', agent, mode: 'build', round: state.round, occurrence: `${agent}-r${state.round}-x${state.rejects ?? 0}-build`,
+  });
+}
+
 export async function runVerify(
   ctx: StageCtx,
   kit: Kit,
@@ -188,8 +195,10 @@ export async function runVerify(
     const baseSha = await reviewBase(ctx, state, deps.revParse ?? defaultRevParse);
     const acceptedIds = (await loadAcceptedRisks(ctx.jobDir)).map((r) => r.id);
     const prior = { previous: await previousSecurity(ctx.jobDir), accepted: acceptedIds, baselineRefs: baseline?.scannerRefs ?? [] };
+    announce(state, 'code_reviewer');
     const code = await (deps.runCodeReview ?? defaultRunCodeReview)({ ...ctx, state }, spec, plan, baseSha);
     state = code.state;
+    announce(state, 'security_reviewer');
     const security = await (deps.runSecurityReview ?? defaultRunSecurityReview)(
       { ...ctx, state }, spec, plan, baseSha, undefined, prior,
     );
