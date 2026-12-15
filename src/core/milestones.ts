@@ -36,8 +36,9 @@ export const MilestoneSchema = z.discriminatedUnion('kind', [
   }),
   // Posted when a stage begins, so the owner knows which agent is working. Fixed words; the round comes from saved state.
   z.strictObject({
-    ...job, kind: z.literal('stage-started'), occurrence: z.string().regex(/^(plan|baseline|verify|deliver)-r\d{1,6}-p\d{1,6}$/),
-    stage: z.enum(['plan', 'baseline', 'verify', 'deliver']), round: z.number().int().min(0).max(1_000),
+    ...job, kind: z.literal('stage-started'), occurrence: z.string().regex(/^(plan|baseline|build|verify|deliver)-r\d{1,6}-p\d{1,6}$/),
+    // 'build' is no longer sent (each area announces itself) but old outbox files hold it, and one unreadable entry stops all delivery.
+    stage: z.enum(['plan', 'baseline', 'build', 'verify', 'deliver']), round: z.number().int().min(0).max(1_000),
   }),
   // Posted when one agent starts its part of a stage (an area building, a reviewer reading), so the owner sees who holds the work.
   z.strictObject({

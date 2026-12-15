@@ -40,6 +40,8 @@ const milestones = {
 const STAGE_STARTED = {
   plan: { role: 'tech_lead', text: () => 'Planning started: the tech lead is breaking the spec into tasks' },
   baseline: { role: 'qa', text: () => 'QA is recording the baseline before any change' },
+  // Legacy: read from outbox files saved before agents announced themselves; no longer sent.
+  build: { role: 'tech_lead', text: (round: number) => `Build started (round ${round}): the build agents are working on the plan` },
   verify: { role: 'qa', text: (round: number) => `Verification started (round ${round}): QA is running the checks, then the code and security reviewers look at it` },
   deliver: { role: 'qa', text: () => 'Preparing the delivery for your review' },
 } as const satisfies Record<string, { role: SlackRole; text: (round: number) => string }>;
