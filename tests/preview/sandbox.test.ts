@@ -16,7 +16,7 @@ function deps(over: Partial<PreviewDeps> & { fail?: (args: string[]) => { exitCo
   return {
     exec: async (cmd, args) => {
       calls.push([cmd, ...args]);
-      const r = fail?.([cmd, ...args]);
+      const r = fail?.([cmd, ...args]) ?? (args.at(-1)?.startsWith('test -d node_modules') ? { exitCode: 1 } : undefined);
       return { exitCode: r?.exitCode ?? 0, stdout: r?.stdout ?? '', stderr: r?.stderr ?? '' };
     },
     image: async () => 'anton/kit-web:test',
@@ -83,6 +83,20 @@ describe('sandbox runs', () => {
     const r = await runPreview(input(web), deps({ portFree: async () => false }));
     expect(calls.find((c) => c[1] === 'run')).toContain('127.0.0.1:49152:3000');
     expect(r.lines[0]).toContain('http://localhost:49152/');
+  });
+
+  it('a web project that already has its dependencies skips the install and starts the app at once', async () => {
+    const r = await runPreview(input({ install: 'npm install && npx playwright install --with-deps chromium', serve: 'npx http-server . -p 8080', url: 'http://localhost:8080' }), deps({
+      fail: (args) => (args.at(-1)?.startsWith('test -d node_modules') ? { exitCode: 0 } : undefined),
+    }));
+    expect(r.ok).toBe(true);
+    expect(calls.some((c) => c.at(-1)?.includes('playwright install'))).toBe(false);
+    expect(calls.some((c) => c.includes('-d') && c.at(-1) === 'npx http-server . -p 8080')).toBe(true);
+  });
+
+  it('without dependencies in the project folder the install still runs', async () => {
+    await runPreview(input(web), deps());
+    expect(calls.some((c) => c.at(-1) === 'npm ci')).toBe(true);
   });
 
   it('install failure removes the container and shows redacted last lines', async () => {
