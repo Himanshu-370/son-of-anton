@@ -128,10 +128,13 @@ export type ModalView = {
 };
 export const MODAL_CALLBACK = 'anton_card';
 
+/** Slack refuses to open a form whose text input has max_length above 3000. The operations still accept up to NOTES_LIMIT from other inputs. */
+const MODAL_TEXT_MAX = 3000;
+
 type Field = { block: string; label: string; multiline: boolean; max: number; optional?: boolean; hint?: string };
 const FIELDS: Record<ModalKind, { title: string; submit: string; field: Field }> = {
-  reject: { title: 'Reject delivery', submit: 'Send back', field: { block: 'notes', label: 'What should change?', multiline: true, max: 4000 } },
-  'spec-revise': { title: 'Request changes', submit: 'Revise spec', field: { block: 'notes', label: 'What should change in the spec?', multiline: true, max: 4000 } },
+  reject: { title: 'Reject delivery', submit: 'Send back', field: { block: 'notes', label: 'What should change?', multiline: true, max: MODAL_TEXT_MAX } },
+  'spec-revise': { title: 'Request changes', submit: 'Revise spec', field: { block: 'notes', label: 'What should change in the spec?', multiline: true, max: MODAL_TEXT_MAX } },
   'accept-risk': { title: 'Accept risk', submit: 'Accept', field: { block: 'reason', label: 'Why is this risk acceptable?', multiline: true, max: 500 } },
   'lesson-edit': { title: 'Edit lesson', submit: 'Save lesson', field: { block: 'text', label: 'Lesson text', multiline: true, max: 300 } },
   resume: { title: 'Resume job', submit: 'Resume', field: { block: 'budget', label: 'New total budget in USD (optional)', multiline: false, max: 20, optional: true, hint: 'Leave empty to resume with the current budget.' } },
