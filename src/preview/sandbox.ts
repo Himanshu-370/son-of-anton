@@ -63,8 +63,14 @@ const writeRuns = (home: string, runs: PreviewRecord[]) =>
 
 async function remove(container: string, deps: PreviewDeps): Promise<void> {
   if (!NAME.test(container)) throw new Error('Invalid preview container name.');
-  const removed = await deps.exec('docker', ['rm', '-f', container]);
-  if (removed.exitCode !== 0 && !removed.stderr.includes(`No such container: ${container}`)) {
+  // A second click (or Stop) while Docker is still removing the same sandbox gets "already in progress": wait it out.
+  for (let attempt = 0; ; attempt++) {
+    const removed = await deps.exec('docker', ['rm', '-f', container]);
+    if (removed.exitCode === 0 || removed.stderr.includes(`No such container: ${container}`)) return;
+    if (removed.stderr.includes('already in progress') && attempt < 10) {
+      await deps.sleep(1000);
+      continue;
+    }
     // Docker's own reason, so a one-off failure is diagnosable. The Slack layer redacts secrets from error text.
     const why = removed.stderr.replace(/\s+/g, ' ').trim().slice(0, 160);
     throw new Error('Could not remove the sandbox container.' + (why ? ` Docker said: ${why}` : ''));
