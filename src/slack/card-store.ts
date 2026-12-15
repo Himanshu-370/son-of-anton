@@ -5,7 +5,7 @@ import { RUN_NONCE, waitForLockFile } from '../core/lock.js';
 import { antonHome } from '../core/paths.js';
 import { STAGES } from '../core/state.js';
 import {
-  appIdSchema, teamIdSchema, userIdSchema, readSlackFile, slackDirectory, SLACK_ROLES, writeSlackFile, type SlackConfig,
+  appIdSchema, teamIdSchema, userIdSchema, readSlackFile, slackDirectory, slackRoleSchema, writeSlackFile, type SlackConfig,
 } from './config.js';
 import { jobId as jobIdSchema, projectId as projectIdSchema } from './events.js';
 import { ANSWER_LIMIT, DESCRIPTION_LIMIT, NOTES_LIMIT, REASON_LIMIT } from './limits.js';
@@ -65,7 +65,7 @@ const proposalRef = z.strictObject({ id: z.string().min(1).max(200), revision: d
 export const cardSchema = z.strictObject({
   kind: z.enum(CARD_KINDS),
   appId: appIdSchema,
-  role: z.enum(SLACK_ROLES),
+  role: slackRoleSchema,
   channelId: z.string().regex(/^[CDG][A-Z0-9]+$/),
   messageTs: ts.optional(),
   target: targetSchema.optional(),

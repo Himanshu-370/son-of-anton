@@ -198,10 +198,10 @@ To measure Caveman or Ponytail, initialize the bench and install the plugin. Tes
 
 ## Slack team
 
-The nine Anton roles each have their own Slack bot. Every job posts progress to one thread in a private project channel, whether you started it from the CLI or from Slack. Workspace updates go to private `#anton`. The CLI keeps working the whole time, and you can switch between the two at any checkpoint.
+Four Slack bots speak for the Anton team: PM (spec, budget, lessons), Builder (planning and the build agents), QA (checks and delivery) and Reviewer (code and security review). If you set up nine bots earlier, the old config keeps loading: the Tech Lead app becomes the Builder, the Code Reviewer app becomes the Reviewer, and the other five are unused (their messages now come from the PM or Builder). You can delete those five apps in Slack. Every job posts progress to one thread in a private project channel, whether you started it from the CLI or from Slack. Workspace updates go to private `#anton`. The CLI keeps working the whole time, and you can switch between the two at any checkpoint.
 
 1. Use a dedicated Slack test workspace for the first setup. Copy its workspace ID and your member ID. In [Slack app settings](https://api.slack.com/apps), generate a configuration access token for that workspace.
-2. Run `anton slack setup` in a terminal. It creates the nine apps and guides you through installing each app and creating an app-level token with the `connections:write` scope. Enter tokens at the hidden prompts. You can rerun setup to resume an interrupted installation. Setup shows any app or channel ID it needs you to confirm. Rerun setup to renew a role’s credentials or rebind the workspace channel, then restart the service.
+2. Run `anton slack setup` in a terminal. It creates the four apps and guides you through installing each app and creating an app-level token with the `connections:write` scope. Enter tokens at the hidden prompts. You can rerun setup to resume an interrupted installation. Setup shows any app or channel ID it needs you to confirm. Rerun setup to renew a role’s credentials or rebind the workspace channel, then restart the service.
 3. Start `anton serve` in the foreground and run a small CLI job. Check that the PM and other roles post under their own names in the project thread. The service connects outward, and your job can keep running while the service is stopped.
 4. On macOS, run `anton slack service install` to start the service at login. Run `anton slack service status` to check it, or `anton slack service uninstall` to remove it. Service logs live under `~/anton/slack/logs/`.
 
@@ -269,7 +269,7 @@ The ledger is `~/anton/slack/chat-budget.json`.
 
 ### Testing Slack
 
-Use `ANTON_HOME` with a separate local data directory when testing a different workspace. After setup, you can verify all nine identities with the opt-in Slack smoke test below. It creates one private channel and posts synthetic messages. You can archive the channel after checking the thread.
+Use `ANTON_HOME` with a separate local data directory when testing a different workspace. After setup, you can verify all four identities with the opt-in Slack smoke test below. It creates one private channel and posts synthetic messages. You can archive the channel after checking the thread.
 
 ```sh
 ANTON_SLACK_E2E=1 ANTON_SLACK_TEST_HOME=/path/to/test-home ANTON_SLACK_TEST_TEAM_ID=your-test-workspace-id \

@@ -90,9 +90,11 @@ export const CHAT_MODELS: Record<'explain' | 'evidence', ModelPlan> = {
 const QUESTION_LIMIT = 1_000;
 const ANSWER_LIMIT = 2_500;
 
+/** The spend ledger keeps engine role names; a chat answer is booked to the closest one. */
+const SPEND_ROLE = { pm: 'pm', builder: 'tech_lead', qa: 'qa', reviewer: 'code_reviewer' } as const;
+
 export const ROLE_LABELS: Record<SlackRole, string> = {
-  pm: 'PM', tech_lead: 'Tech Lead', frontend: 'Frontend', backend: 'Backend', infra: 'Infra', qa: 'QA',
-  code_reviewer: 'Code Reviewer', security_reviewer: 'Security Reviewer', coach: 'Coach',
+  pm: 'PM', builder: 'Builder', qa: 'QA', reviewer: 'Reviewer',
 };
 
 const STATUS = /\b(?:status|stage|progress|how far|where (?:is|are) (?:it|we|the job)|spent|spend|cost|budget|round)\b/i;
@@ -255,7 +257,7 @@ export async function answerQuestion(input: AuthorizedQuestion, deps: ChatDeps =
   const requestId = createHash('sha256').update(input.requestKey).digest('hex').slice(0, 32);
   const call = await paidClaudeCall({
     spec: {
-      id: slackSpendId(input.teamId, requestId), source: 'chat', model: plan.model, effort: plan.effort, role: input.role,
+      id: slackSpendId(input.teamId, requestId), source: 'chat', model: plan.model, effort: plan.effort, role: SPEND_ROLE[input.role],
       project: input.project, at: now, home, pool: slackChatPool({ teamId: input.teamId, requestId, now, home, monthlyUsd: settings.monthlyUsd }),
     },
     client: (deps.client ?? anthropicChatClient)(key), params, price, perCallUsd: settings.perAnswerUsd, log: deps.log,

@@ -27,7 +27,7 @@ describe('agent-started milestone', () => {
   });
   it('is posted by the agent itself', () => {
     for (const agent of ['infra', 'backend', 'frontend', 'code_reviewer', 'security_reviewer'] as const) {
-      expect(eventRole(MilestoneSchema.parse(event(agent)))).toBe(agent);
+      expect(eventRole(MilestoneSchema.parse(event(agent)))).toBe(agent.endsWith('reviewer') ? 'reviewer' : 'builder');
     }
   });
   it('still reads a stage-started build line saved in the outbox by an earlier version', () => {
@@ -35,7 +35,7 @@ describe('agent-started milestone', () => {
     const legacy = { scope: 'job', source: 'factory', project: 'p', jobId: '1-init', kind: 'stage-started', stage: 'build', round: 1, occurrence: 'build-r1-p0' };
     const parsed = MilestoneSchema.parse(legacy);
     expect(eventText(parsed)).toBe('Build started (round 1): the build agents are working on the plan');
-    expect(eventRole(parsed)).toBe('tech_lead');
+    expect(eventRole(parsed)).toBe('builder');
   });
 
 });

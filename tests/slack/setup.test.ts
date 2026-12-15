@@ -10,7 +10,7 @@ import { matchesSlackManifest, slackManifest } from '../../src/slack/manifests.j
 import { slackSetupApi } from '../../src/slack/setup-api.js';
 import { AppCreateRejected, slackSetup, type SlackSetupDeps } from '../../src/slack/setup.js';
 
-const roles = ['pm', 'tech_lead', 'frontend', 'backend', 'infra', 'qa', 'code_reviewer', 'security_reviewer', 'coach'] as const;
+const roles = ['pm', 'builder', 'qa', 'reviewer'] as const;
 const channel = { id: 'CANTON', name: 'anton', isPrivate: true, isShared: false, isArchived: false, teamId: 'TTEST' };
 // Clearly fake, deliberately short credential placeholders.
 const configToken = '<redacted-configuration-token>';
@@ -60,7 +60,7 @@ function fixture() {
 }
 
 describe('Slack setup', () => {
-  it('bundles exactly the nine roles with PM-only command and management scopes', () => {
+  it('bundles exactly the four roles with PM-only command and management scopes', () => {
     expect(SLACK_ROLES).toEqual(roles);
     for (const role of roles) {
       const manifest = slackManifest(role, 'test-marker');
@@ -76,11 +76,11 @@ describe('Slack setup', () => {
     }
   });
 
-  it('creates and checkpoints all nine roles and a private workspace channel', async () => {
+  it('creates and checkpoints all four roles and a private workspace channel', async () => {
     const { deps, api } = fixture();
     expect(await slackSetup(deps)).toBe(0);
-    expect(api.createApp).toHaveBeenCalledTimes(9);
-    expect(api.invite).toHaveBeenCalledTimes(9);
+    expect(api.createApp).toHaveBeenCalledTimes(4);
+    expect(api.invite).toHaveBeenCalledTimes(4);
     expect(api.createChannel).toHaveBeenCalledOnce();
     const config = await loadSlackConfig(home);
     expect(config).toMatchObject({ teamId: 'TTEST', ownerId: 'UOWNER', channelId: 'CANTON' });
@@ -91,7 +91,7 @@ describe('Slack setup', () => {
     expect(await readFile(file('config.json'), 'utf8')).not.toContain(botToken);
     expect(await readFile(file('credentials.json'), 'utf8')).not.toContain(configToken);
     expect(await slackSetup(deps)).toBe(0);
-    expect(api.createApp).toHaveBeenCalledTimes(9);
+    expect(api.createApp).toHaveBeenCalledTimes(4);
   });
 
   it('uses default CLI output when the caller passes undefined callbacks', async () => {
@@ -119,7 +119,7 @@ describe('Slack setup', () => {
     expect(api.createApp).toHaveBeenCalledTimes(1);
     expect(api.appIdentity).not.toHaveBeenCalled();
     expect(await slackSetup(deps)).toBe(0);
-    expect(api.createApp).toHaveBeenCalledTimes(9);
+    expect(api.createApp).toHaveBeenCalledTimes(4);
   });
 
   it('checks app-level token identity and leaves earlier roles ready to reuse', async () => {
@@ -129,7 +129,7 @@ describe('Slack setup', () => {
     expect(api.createApp).toHaveBeenCalledTimes(2);
     expect(await loadSlackCredentials(home)).toBeUndefined();
     expect(await slackSetup(deps)).toBe(0);
-    expect(api.createApp).toHaveBeenCalledTimes(9);
+    expect(api.createApp).toHaveBeenCalledTimes(4);
     expect(api.botIdentity.mock.calls.filter(([, appId]) => appId === 'A0')).toHaveLength(2);
   });
 
@@ -151,7 +151,7 @@ describe('Slack setup', () => {
     // Fake IDs are allocated by the size of the map.
     created.delete('AOTHER');
     expect(await slackSetup(deps)).toBe(0);
-    expect(api.createApp).toHaveBeenCalledTimes(9);
+    expect(api.createApp).toHaveBeenCalledTimes(4);
     const output = JSON.stringify([deps.out.mock.calls, deps.err.mock.calls, deps.prompt.mock.calls]);
     for (const token of [configToken, appToken, botToken]) expect(output).not.toContain(token);
   });
@@ -161,7 +161,7 @@ describe('Slack setup', () => {
     api.createApp.mockRejectedValueOnce(new AppCreateRejected());
     expect(await slackSetup(deps)).toBe(1);
     expect(await slackSetup(deps)).toBe(0);
-    expect(api.createApp).toHaveBeenCalledTimes(10);
+    expect(api.createApp).toHaveBeenCalledTimes(5);
     expect(api.exportApp).not.toHaveBeenCalled();
   });
 
@@ -202,14 +202,14 @@ describe('Slack setup', () => {
     });
     api.appIdentity.mockResolvedValueOnce('A0').mockResolvedValueOnce('AWRONG');
     expect(await slackSetup(deps)).toBe(1);
-    expect(JSON.parse(await readFile(file('setup.json'), 'utf8')).apps.tech_lead).toBe('A1');
+    expect(JSON.parse(await readFile(file('setup.json'), 'utf8')).apps.builder).toBe('A1');
     expect(api.createApp).toHaveBeenCalledTimes(2);
 
     expect(await slackSetup(deps)).toBe(0);
     const config = await loadSlackConfig(home);
     expect(config?.roles.pm.appId).toBe('A0');
-    expect(config?.roles.tech_lead.appId).toBe('AREPLACEMENT');
-    expect(api.createApp).toHaveBeenCalledTimes(9);
+    expect(config?.roles.builder.appId).toBe('AREPLACEMENT');
+    expect(api.createApp).toHaveBeenCalledTimes(4);
   });
 
   it('renews stale saved credentials for just the affected role on a partial rerun', async () => {
@@ -223,9 +223,9 @@ describe('Slack setup', () => {
     deps.prompt.mockClear().mockImplementation(async (label, field) =>
       field === 'botToken' ? 'xoxb-<replacement>' : reply(label, field));
     expect(await slackSetup(deps)).toBe(0);
-    expect(api.createApp).toHaveBeenCalledTimes(9);
+    expect(api.createApp).toHaveBeenCalledTimes(4);
     expect(deps.prompt.mock.calls.filter(([, field]) => field === 'botToken')).toHaveLength(1);
-    expect((await loadSlackCredentials(home))?.tech_lead.botToken).toBe('xoxb-<replacement>');
+    expect((await loadSlackCredentials(home))?.builder.botToken).toBe('xoxb-<replacement>');
     expect((await loadSlackCredentials(home))?.pm.botToken).toBe(botToken);
   });
 
@@ -235,12 +235,12 @@ describe('Slack setup', () => {
     expect(await slackSetup(deps)).toBe(1);
     const path = file('setup-credentials.json');
     const saved = JSON.parse(await readFile(path, 'utf8'));
-    saved.tech_lead.appToken = 'broken';
+    saved.builder.appToken = 'broken';
     await writeFile(path, JSON.stringify(saved));
     deps.prompt.mockClear();
     expect(await slackSetup(deps)).toBe(0);
     expect(deps.prompt.mock.calls.filter(([, field]) => field === 'botToken')).toHaveLength(1);
-    expect(api.createApp).toHaveBeenCalledTimes(9);
+    expect(api.createApp).toHaveBeenCalledTimes(4);
   });
 
   it('requires an explicit channel ID when a saved channel checkpoint is malformed', async () => {
@@ -269,19 +269,19 @@ describe('Slack setup', () => {
     }));
     let nextToken = 'xoxb-<wrong-member>';
     deps.prompt.mockImplementation(async (label, field) => {
-      if (field === 'repair') return 'tech_lead';
+      if (field === 'repair') return 'builder';
       if (field === 'botToken') return nextToken;
       return reply(label, field);
     });
     expect(await slackSetup(deps)).toBe(1);
-    expect((await loadSlackCredentials(home))?.tech_lead.botToken).toBe(botToken);
+    expect((await loadSlackCredentials(home))?.builder.botToken).toBe(botToken);
     nextToken = 'xoxb-<replacement>';
     expect(await slackSetup(deps)).toBe(0);
     expect(await loadSlackConfig(home)).toEqual(original);
-    expect((await loadSlackCredentials(home))?.tech_lead.botToken).toBe(nextToken);
+    expect((await loadSlackCredentials(home))?.builder.botToken).toBe(nextToken);
     expect((await loadSlackCredentials(home))?.pm.botToken).toBe(botToken);
     expect(api.botIdentity.mock.calls.map(([, id]) => id)).toEqual(['A1', 'A1']);
-    expect(api.createApp).toHaveBeenCalledTimes(9);
+    expect(api.createApp).toHaveBeenCalledTimes(4);
   });
 
   it('rebinds a completed channel by explicit ID without rotating credentials', async () => {
@@ -316,7 +316,7 @@ describe('Slack setup', () => {
     expect(await slackSetup(deps)).toBe(0);
     expect((await loadSlackConfig(home))?.channelId).toBe('CNEW');
     expect(api.createChannel).toHaveBeenCalledOnce();
-    expect(api.createApp).toHaveBeenCalledTimes(9);
+    expect(api.createApp).toHaveBeenCalledTimes(4);
   });
 
   it.each([
@@ -465,5 +465,27 @@ describe('Slack setup', () => {
     await expect(loadSlackCredentials(home)).rejects.not.toThrow(botToken);
     await chmod(file('.'), 0o755);
     await expect(loadSlackConfig(home)).rejects.toThrow();
+  });
+});
+
+describe('Slack setup from a nine-bot install', () => {
+  it('keeps the four apps that map to a current role and ignores the retired ones', async () => {
+    const { deps } = fixture();
+    expect(await slackSetup(deps)).toBe(0);
+    const config = JSON.parse(await readFile(file('config.json'), 'utf8'));
+    const creds = JSON.parse(await readFile(file('credentials.json'), 'utf8'));
+    const old = (r: Record<string, unknown>) => ({
+      ...r, tech_lead: r.builder, code_reviewer: r.reviewer, frontend: r.pm, backend: r.pm, infra: r.pm, security_reviewer: r.pm, coach: r.pm,
+    });
+    // Nine distinct identities, as an old install had them.
+    const ids = ['pm', 'tech_lead', 'frontend', 'backend', 'infra', 'qa', 'code_reviewer', 'security_reviewer', 'coach'];
+    const nine = Object.fromEntries(ids.map((r, i) => [r, { appId: `A${i}`, botUserId: `U${i}1` }]));
+    await writeFile(file('config.json'), JSON.stringify({ ...config, roles: nine }), { mode: 0o600 });
+    await writeFile(file('credentials.json'), JSON.stringify(old(creds)), { mode: 0o600 });
+    const loaded = await loadSlackConfig(home);
+    expect(Object.keys(loaded!.roles).sort()).toEqual([...roles].sort());
+    expect(loaded!.roles.builder.appId).toBe('A1');
+    expect(loaded!.roles.reviewer.appId).toBe('A6');
+    expect(Object.keys((await loadSlackCredentials(home))!).sort()).toEqual([...roles].sort());
   });
 });

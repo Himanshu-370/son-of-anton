@@ -167,7 +167,7 @@ export async function slackServiceCommand(
             const health = raw ? JSON.parse(raw) as { pid?: unknown; roles?: Record<string, unknown> } : undefined;
             if (Number.isSafeInteger(pid) && pid > 0 && health?.pid === pid && health.roles) {
               const offline = SLACK_ROLES.filter((role) => health.roles?.[role] !== 'connected');
-              out(offline.length ? `Slack roles offline: ${offline.join(', ')}.` : 'All nine Slack roles are connected.');
+              out(offline.length ? `Slack roles offline: ${offline.join(', ')}.` : 'All four Slack roles are connected.');
               reported = true;
             }
           } catch {

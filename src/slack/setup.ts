@@ -6,7 +6,7 @@ import { acquireLock, AlreadyRunning } from '../core/lock.js';
 import { antonHome } from '../core/paths.js';
 import {
   appIdSchema, channelIdSchema, loadSlackConfig, loadSlackCredentials, readSlackFile, roleCredentialsSchema,
-  roleIdentitySchema, SLACK_ROLES, slackDirectory, teamIdSchema, userIdSchema, writeSlackFile,
+  migrateRoleRecord, roleIdentitySchema, slackRoleSchema, SLACK_ROLES, slackDirectory, teamIdSchema, userIdSchema, writeSlackFile,
   type SlackConfig, type SlackCredentials, type SlackRole,
 } from './config.js';
 import { matchesSlackManifest, slackManifest, type ExportedSlackManifest } from './manifests.js';
@@ -47,14 +47,14 @@ export class AppCreateRejected extends Error {}
 const setupSchema = z.strictObject({
   teamId: teamIdSchema,
   ownerId: userIdSchema,
-  apps: z.partialRecord(z.enum(SLACK_ROLES), appIdSchema),
-  attempts: z.partialRecord(z.enum(SLACK_ROLES), z.uuid()).optional(),
-  pendingApp: z.strictObject({ role: z.enum(SLACK_ROLES), attemptId: z.uuid(), wrongWorkspaceApp: appIdSchema.optional() }).optional(),
+  apps: z.preprocess(migrateRoleRecord, z.partialRecord(z.enum(SLACK_ROLES), appIdSchema)) as z.ZodType<Partial<Record<SlackRole, string>>>,
+  attempts: z.preprocess(migrateRoleRecord, z.partialRecord(z.enum(SLACK_ROLES), z.uuid()).optional()) as unknown as z.ZodOptional<z.ZodType<Partial<Record<SlackRole, string>>>>,
+  pendingApp: z.strictObject({ role: slackRoleSchema, attemptId: z.uuid(), wrongWorkspaceApp: appIdSchema.optional() }).optional(),
   channelId: z.unknown().optional(),
   pendingChannel: z.literal(true).optional(),
 });
 const savedRoleSchema = roleIdentitySchema.extend(roleCredentialsSchema.shape);
-const savedRolesSchema = z.partialRecord(z.enum(SLACK_ROLES), z.unknown())
+const savedRolesSchema = z.preprocess(migrateRoleRecord, z.partialRecord(z.enum(SLACK_ROLES), z.unknown()))
   .transform((records) => {
     const valid: Partial<Record<SlackRole, z.infer<typeof savedRoleSchema>>> = {};
     for (const role of SLACK_ROLES) {

@@ -30,7 +30,7 @@ export function buildProgram(deps: CliDeps = {}): Command {
   };
 
   const slack = program.command('slack').description('Set up and manage the Slack dev team');
-  slack.command('setup').description('Set up the workspace and nine role bots')
+  slack.command('setup').description('Set up the workspace and four role bots (PM, Builder, QA, Reviewer)')
     .action(async () => exit(await (await import('./commands/slack.js')).slackSetupCommand({ out: deps.out, err: deps.err })));
   slack.command('outbox').description('Show pending and blocked Slack updates')
     .action(async () => exit(await (await import('./commands/serve.js')).slackOutboxStatusCommand(deps)));

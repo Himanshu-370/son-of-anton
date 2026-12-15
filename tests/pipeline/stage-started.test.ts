@@ -22,7 +22,7 @@ describe('stage-started milestone', () => {
     expect(eventText(MilestoneSchema.parse(event('deliver')))).toBe('Preparing the delivery for your review');
   });
   it('is posted by the role that does the work', () => {
-    expect(eventRole(MilestoneSchema.parse(event('plan')))).toBe('tech_lead');
+    expect(eventRole(MilestoneSchema.parse(event('plan')))).toBe('builder');
     expect(eventRole(MilestoneSchema.parse(event('verify')))).toBe('qa');
   });
 });

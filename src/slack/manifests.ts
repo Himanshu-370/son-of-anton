@@ -7,14 +7,9 @@ type BotEvents = NonNullable<NonNullable<NonNullable<Manifest['settings']>['even
 
 const names: Record<SlackRole, string> = {
   pm: 'Anton PM',
-  tech_lead: 'Anton Tech Lead',
-  frontend: 'Anton Frontend',
-  backend: 'Anton Backend',
-  infra: 'Anton Infra',
+  builder: 'Anton Builder',
   qa: 'Anton QA',
-  code_reviewer: 'Anton Code Reviewer',
-  security_reviewer: 'Anton Security Reviewer',
-  coach: 'Anton Coach',
+  reviewer: 'Anton Reviewer',
 };
 
 export function slackManifest(role: SlackRole, attemptId: string) {
@@ -37,7 +32,7 @@ export function slackManifest(role: SlackRole, attemptId: string) {
     settings: {
       socket_mode_enabled: true,
       org_deploy_enabled: false,
-      interactivity: { is_enabled: pm || role === 'qa' || role === 'coach' },
+      interactivity: { is_enabled: pm || role === 'qa' },
       event_subscriptions: { bot_events: events },
     },
   } satisfies Manifest;

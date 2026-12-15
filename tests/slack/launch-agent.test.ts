@@ -193,7 +193,7 @@ describe('Slack LaunchAgent', () => {
       return { ...success, stdout: `${antonHome}\n` };
     });
     expect(await slackServiceCommand('status', deps)).toBe(0);
-    expect(out.mock.calls.some(([line]) => /^Slack roles offline: tech_lead,/.test(line))).toBe(true);
+    expect(out.mock.calls.some(([line]) => /^Slack roles offline: builder,/.test(line))).toBe(true);
   });
 
   it('removes the agent repeatedly and preserves its logs', async () => {

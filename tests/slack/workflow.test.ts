@@ -35,7 +35,6 @@ const roleIds = Object.fromEntries(SLACK_ROLES.map((role, i) => [role, { appId: 
 const config = { teamId: 'T0FAKE', ownerId: 'U0OWNER', channelId: 'C0ANTON', roles: roleIds } as SlackConfig;
 const PM_APP = config.roles.pm.appId;
 const QA_APP = config.roles.qa.appId;
-const COACH_APP = config.roles.coach.appId;
 const PROJECT_CHANNEL = 'C0PROJP';
 const THREAD = '1700000000.000001';
 const owner = { teamId: 'T0FAKE', userId: 'U0OWNER', isBot: false };
@@ -880,15 +879,15 @@ describe('spec conversation in the job thread', () => {
   });
 });
 
-async function postedCard(kind: Parameters<typeof registerActionCard>[0]['kind'], role: 'pm' | 'qa' | 'coach', extra: object, ts = '1700000000.000100') {
-  const channelId = role === 'coach' ? 'C0ANTON' : PROJECT_CHANNEL;
+async function postedCard(kind: Parameters<typeof registerActionCard>[0]['kind'], role: 'pm' | 'qa', extra: object, ts = '1700000000.000100', channel = PROJECT_CHANNEL) {
+  const channelId = channel;
   const token = await registerActionCard({ kind, role, channelId, ...extra } as never, { config, home });
   await attachCardMessage(token, channelId, ts, { home });
   return { token, channelId, ts };
 }
 
-const appFor = { pm: PM_APP, qa: QA_APP, coach: COACH_APP };
-const press = (c: { token: string; channelId: string; ts: string }, role: 'pm' | 'qa' | 'coach', key: string, input?: object): SlackAction => ({
+const appFor = { pm: PM_APP, qa: QA_APP };
+const press = (c: { token: string; channelId: string; ts: string }, role: 'pm' | 'qa', key: string, input?: object): SlackAction => ({
   via: 'card', key, actor: owner, source: { appId: appFor[role], role, channelId: c.channelId, messageTs: c.ts }, token: c.token,
   ...(input ? { input } : {}),
 } as SlackAction);
@@ -1010,16 +1009,16 @@ describe('review cards', () => {
     ];
     await appendProposals(proposals, home);
     const [p1, p2] = await readProposals(home);
-    const edit = await postedCard('lesson-edit', 'coach', { proposal: { id: p1!.id, revision: proposalRevision(p1!) } });
-    const accept2 = await postedCard('lesson-accept', 'coach', { proposal: { id: p2!.id, revision: proposalRevision(p2!) } }, '1700000000.000104');
-    const r = await dispatchSlackAction(press(edit, 'coach', 'card:T0FAKE:le1', { text: 'Always run the tests <!here>' }), deps());
+    const edit = await postedCard('lesson-edit', 'pm', { proposal: { id: p1!.id, revision: proposalRevision(p1!) } }, '1700000000.000100', 'C0ANTON');
+    const accept2 = await postedCard('lesson-accept', 'pm', { proposal: { id: p2!.id, revision: proposalRevision(p2!) } }, '1700000000.000104', 'C0ANTON');
+    const r = await dispatchSlackAction(press(edit, 'pm', 'card:T0FAKE:le1', { text: 'Always run the tests <!here>' }), deps());
     expect(r.status).toBe('done');
     const lessons = JSON.stringify(await readLessons('spec-pm', home));
     expect(lessons).toContain('Always run the tests [mention]');
     expect(lessons).not.toContain('Original');
     // Decided in the CLI first: the Slack card no longer acts.
     await decideProposal({ proposalId: p2!.id, decision: 'reject' }, home);
-    expect((await dispatchSlackAction(press(accept2, 'coach', 'card:T0FAKE:la2'), deps())).status).toBe('stale');
+    expect((await dispatchSlackAction(press(accept2, 'pm', 'card:T0FAKE:la2'), deps())).status).toBe('stale');
   });
 
   it('opens modals only for the owner and only for a matching card', async () => {
