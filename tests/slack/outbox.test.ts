@@ -151,7 +151,7 @@ describe('Slack outbox', () => {
     await publish({ ...job, kind: 'stage-started', occurrence: 'verify-r1-p0', stage: 'verify', round: 1 });
     for (let i = 0; i < 3; i++, time += 1000) await drain();
     const sent = transport.postMessage.mock.calls.map(([m]) => [m.role, m.text]);
-    expect(sent).toContainEqual(['qa', 'Verification started (round 1): QA is running the checks, then the code and security reviewers look at it']);
+    expect(sent).toContainEqual(['qa', 'Verification started (round 1): QA is running the checks, then the reviewer checks the code and its security']);
   });
 
   it('honors Retry-After and allows the next event through after a definitive final failure', async () => {

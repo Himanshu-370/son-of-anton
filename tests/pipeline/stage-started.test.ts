@@ -16,9 +16,9 @@ describe('stage-started milestone', () => {
     expect(MilestoneSchema.safeParse({ ...event('build'), text: 'from the agent' }).success).toBe(false);
   });
   it('says who is working, in fixed words with only the round from the job', () => {
-    expect(eventText(MilestoneSchema.parse(event('plan')))).toBe('Planning started: the tech lead is breaking the spec into tasks');
+    expect(eventText(MilestoneSchema.parse(event('plan')))).toBe('Planning started: the builder is breaking the spec into tasks');
     expect(eventText(MilestoneSchema.parse(event('baseline')))).toBe('QA is recording the baseline before any change');
-    expect(eventText(MilestoneSchema.parse(event('verify')))).toBe('Verification started (round 1): QA is running the checks, then the code and security reviewers look at it');
+    expect(eventText(MilestoneSchema.parse(event('verify')))).toBe('Verification started (round 1): QA is running the checks, then the reviewer checks the code and its security');
     expect(eventText(MilestoneSchema.parse(event('deliver')))).toBe('Preparing the delivery for your review');
   });
   it('is posted by the role that does the work', () => {
