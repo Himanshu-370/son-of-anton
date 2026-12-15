@@ -99,6 +99,27 @@ describe('sandbox runs', () => {
     expect(calls.some((c) => c.at(-1) === 'npm ci')).toBe(true);
   });
 
+  it('waits out a removal that is already in progress instead of failing the click', async () => {
+    let rmCalls = 0;
+    const r = await runPreview(input(web), deps({
+      fail: (args) => {
+        if (args[1] !== 'rm') return undefined;
+        rmCalls++;
+        return rmCalls < 3
+          ? { exitCode: 1, stderr: 'Error response from daemon: removal of container anton_preview_hello is already in progress' }
+          : undefined;
+      },
+    }));
+    expect(r.ok).toBe(true);
+    expect(rmCalls).toBe(3);
+  });
+
+  it('still reports a removal that keeps failing', async () => {
+    await expect(runPreview(input(web), deps({
+      fail: (args) => (args[1] === 'rm' ? { exitCode: 1, stderr: 'Error response from daemon: removal of container anton_preview_hello is already in progress' } : undefined),
+    }))).rejects.toThrow(/Could not remove the sandbox container/);
+  });
+
   it('install failure removes the container and shows redacted last lines', async () => {
     const out = Array.from({ length: 30 }, (_, i) => `line ${i} fake-secret-value-0001`).join('\n');
     const r = await runPreview(input(cli), deps({ fail: (a) => (a.includes('npm ci') ? { exitCode: 1, stdout: out } : undefined) }));
