@@ -431,6 +431,20 @@ describe('inbound normalization', () => {
   });
 });
 
+it('repeats a new-project idea back in the private acknowledgement before "Working on it."', async () => {
+  const ack = async (text: string) => {
+    const acks: { text: string }[] = [];
+    const inbound = createInboundHandler({ dispatch: async () => ({ status: 'done', lines: ['ok'] }) });
+    const body = { team_id: 'T0FAKE', user_id: 'U0OWNER', user_name: 'owner', channel_id: PROJECT_CHANNEL, api_app_id: PM_APP, trigger_id: '123.456.abc', command: '/anton', text };
+    await inbound.command(body, 'pm', async (m) => { acks.push(m as { text: string }); }, async () => undefined);
+    await inbound.idle();
+    return acks[0]!.text;
+  };
+  expect(await ack('new A one-page quote page')).toBe('New project request: A one-page quote page\nWorking on it.');
+  expect(await ack('new ' + 'x'.repeat(400))).toBe(`New project request: ${'x'.repeat(297)}...\nWorking on it.`);
+  expect(await ack('status')).toBe('Working on it.');
+});
+
 it('replaces a finished card with its content and outcome, and keeps buttons when it is not finished', async () => {
   const body = (blocks: unknown[]) => ({
     type: 'block_actions', team: { id: 'T0FAKE' }, user: { id: 'U0OWNER', name: 'owner' }, api_app_id: PM_APP,
