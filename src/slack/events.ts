@@ -31,11 +31,23 @@ const milestones = {
   'spend-summary': ['pm', 'Weekly spend summary'],
   'unusual-burn': ['pm', 'This job is spending faster than usual'],
   'stage-progress': ['pm', 'Stage still running'],
+  'stage-started': ['tech_lead', 'Stage started'],
   'plugin-updated': ['pm', 'Plugin configuration updated'],
 } as const satisfies Record<Milestone['kind'], readonly [SlackRole | null, string]>;
 
+/** Who does the work in each stage, and the fixed sentence announcing it. */
+const STAGE_STARTED = {
+  plan: { role: 'tech_lead', text: () => 'Planning started: the tech lead is breaking the spec into tasks' },
+  baseline: { role: 'qa', text: () => 'QA is recording the baseline before any change' },
+  build: { role: 'tech_lead', text: (round: number) => `Build started (round ${round}): the build agents are working on the plan` },
+  verify: { role: 'qa', text: (round: number) => `Verification started (round ${round}): QA is running the checks, then the code and security reviewers look at it` },
+  deliver: { role: 'qa', text: () => 'Preparing the delivery for your review' },
+} as const satisfies Record<string, { role: SlackRole; text: (round: number) => string }>;
+
 export function eventRole(event: Milestone): SlackRole {
-  return event.kind === 'build-handoff' ? event.role : milestones[event.kind][0];
+  if (event.kind === 'build-handoff') return event.role;
+  if (event.kind === 'stage-started') return STAGE_STARTED[event.stage].role;
+  return milestones[event.kind][0];
 }
 
 /** Fixed wording per pause reason; nothing from the job's error text reaches Slack. */
@@ -51,6 +63,7 @@ export const PAUSE_TEXT: Record<PauseReason, string> = {
 
 export function eventText(event: Milestone): string {
   if (event.kind === 'preview-expired') return `The sandbox run of ${event.project} stopped after 30 minutes.`;
+  if (event.kind === 'stage-started') return STAGE_STARTED[event.stage].text(event.round);
   if (event.kind === 'stage-progress') {
     const name = event.stage === 'build' ? 'Build' : 'Verify';
     return `${name} is still running (round ${event.round}, ${event.minutes} min in, $${event.spentUsd.toFixed(2)} spent so far)`;
