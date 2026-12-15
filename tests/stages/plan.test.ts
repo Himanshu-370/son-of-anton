@@ -140,4 +140,12 @@ describe('serve and url', () => {
     expect(web[0]!.systemPrompt).toContain('0.0.0.0');
     expect(fb[0]!.systemPrompt).not.toContain('commands.serve');
   });
+
+  it('planner prompt asks for few, coarse tasks', async () => {
+    const { loadPrompt } = await import('../../src/stages/prompts.js');
+    const p = await loadPrompt('plan.md');
+    expect(p).toMatch(/Few and coarse/);
+    expect(p).toMatch(/2 to 4 tasks/);
+    expect(p).toMatch(/fresh builder session/);
+  });
 });

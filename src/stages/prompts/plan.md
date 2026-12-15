@@ -18,7 +18,8 @@ The verifier maps tests to acceptance checks by finding the check id as a WHOLE 
 
 ## tasks
 
-- Small, ordered, each independently buildable and testable after the previous ones. Ids are `T1`, `T2`, ... in order.
+- Few and coarse. Every task is a fresh builder session that must re-read the repo before it starts, so each extra task costs minutes. A small project (one page, one command, one small API) needs 2 to 4 tasks in total, ideally one per area; split further only when a task would be too big to finish in one session.
+- Ordered, each independently buildable and testable after the previous ones. Ids are `T1`, `T2`, ... in order.
 - Task 1 should set up the project scaffolding, the test framework and the JUnit reporter, plus a trivially passing structure so `commands.test` works from the start.
 - `title`: short.
 - `acceptanceChecks`: the ids of the acceptance checks this task makes pass. EVERY acceptance check from the spec must appear in at least one task, and only ids from the spec may be used.
