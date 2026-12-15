@@ -29,6 +29,23 @@ Fields:
 
 Acceptance checks MUST be concrete and testable by an automated test: state an observable behaviour with specific inputs and expected outputs (for example "Adding a habit named 'Run' makes it appear in the list with a streak of 0"). Avoid vague wording such as "works well", "is user friendly" or "looks good". One behaviour per check. Each check must be verifiable without a human, a real network, or paid services, so for outside services the check is proven against a stand-in.
 
+## Design direction (anything with a screen)
+
+If the project has a user interface (a web page, a web app, a dashboard), the builder will only make what the spec describes, so a spec with no design produces a plain, unstyled page. You decide the look yourself; do not ask the human about style unless they stated one.
+
+- In `summary`, add two or three sentences of design direction beyond the 2 to 5 sentences of description: the mood (for example calm and minimal, bold and playful), the layout, and the main colours as hex values (a background, a surface or card colour, a text colour and ONE accent colour).
+- In `tech`, name the styling approach, for example "Plain CSS in one stylesheet using CSS custom properties as design tokens". The page must work offline: no CDN links, no web fonts to download; use a system font stack.
+- Choose a polished default: generous spacing on an 8px scale, rounded corners of 8 to 12px, soft shadows on cards, one accent colour used for primary actions, and clear hover, focus, active and disabled states.
+- Add three to five design acceptance checks alongside the functional ones. They must be as measurable as any other check, because a browser tester will exercise them. Good examples:
+  - "The page background colour is #0f172a and the body text colour is #e2e8f0."
+  - "The body font stack starts with a system UI font, and no request goes to an outside host."
+  - "Hovering a primary button changes its background colour, and a keyboard-focused button shows a visible outline."
+  - "At a viewport 375px wide the page has no horizontal scroll and every control is visible."
+  - "With no items, the list area shows the text 'Nothing here yet' in place of an empty box."
+- Do not write "looks good", "modern" or "clean" as a check. Put the taste in the design direction and the measurable parts in the checks.
+
+Skip this section for projects with no screen (a command-line tool, a pure API, a library).
+
 ## Security acceptance checks
 
 If the project has logins or accounts, stores user data, handles payments, or exposes anything to the network (a web server, an API, a listening port), include security acceptance checks alongside the functional ones. Each must be as concrete and automatically testable as any other check. Examples (for instance: a logged-out user can't reach /admin):
