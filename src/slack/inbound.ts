@@ -26,6 +26,13 @@ const commandBody = z.object({
 });
 
 /** `/anton …`. Keyed by trigger ID, which Slack keeps on a retried delivery. */
+/** `/anton new <idea>` is private to the sender, so repeat the idea back before the work starts. */
+function newProjectEcho(text: string | undefined): string {
+  const idea = /^new\s+([\s\S]+)/i.exec(text ?? '')?.[1]?.trim();
+  if (!idea) return '';
+  return `New project request: ${idea.length > 300 ? `${idea.slice(0, 297)}...` : idea}\n`;
+}
+
 export function normalizeCommand(body: unknown, role: SlackRole): Normalized {
   const b = commandBody.safeParse(body);
   if (!b.success) return ignored('unreadable command');
@@ -235,7 +242,7 @@ export function createInboundHandler(deps: {
       return;
     }
     const busy = active.size >= max;
-    if (ackText) await ack({ response_type: 'ephemeral', text: busy ? 'Anton is busy. Try again in a moment.' : 'Working on it.' });
+    if (ackText) await ack({ response_type: 'ephemeral', text: busy ? 'Anton is busy. Try again in a moment.' : `${newProjectEcho('text' in n.action ? n.action.text : undefined)}Working on it.` });
     else await ack();
     if (busy) {
       if (!ackText) await reply(respond, { status: 'refused', lines: ['Anton is busy. Try again in a moment.'] });
