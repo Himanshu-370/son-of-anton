@@ -11,6 +11,7 @@ import { installPlugin } from '../../src/plugins/store.js';
 import { updatePlugin } from '../../src/plugins/update.js';
 import { runCodeReview } from '../../src/review/code-review.js';
 import { runSecurityReview } from '../../src/security/review.js';
+import { runReviews } from '../../src/review/combined.js';
 import { runBuild } from '../../src/stages/build.js';
 import { runPlan, type Plan } from '../../src/stages/plan.js';
 import { ensureRepoMap } from '../../src/stages/repo-map.js';
@@ -157,6 +158,15 @@ describe('prompt stability', () => {
       });
       return one('security', c.reqs);
     }), ['security']);
+
+    expectStable(await twice(async (round) => {
+      const ctx = await makeCtx('security', round);
+      const c = capture(() => ({ codeFindings: [], securityFindings: [] }));
+      await runReviews(ctx, spec, plan, `base-${round}`, {
+        runAgent: c.fn, runScanners: async () => ({ findings: [], unavailable: [] }), diffSince: async () => `diff round ${round}`,
+      });
+      return one('reviews', c.reqs);
+    }), ['reviews']);
 
     expectStable(await twice(async (round) => {
       const ctx = await makeCtx('verify', round);

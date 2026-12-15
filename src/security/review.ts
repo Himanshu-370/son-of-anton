@@ -27,7 +27,7 @@ export type SecurityFinding = {
   preexisting: boolean;
 };
 
-const RawFindingSchema = z.object({
+export const RawSecurityFindingSchema = z.object({
   severity: z.enum(['critical', 'high', 'medium', 'low']),
   area: z.enum(['frontend', 'backend', 'infra']),
   file: z.string().min(1),
@@ -39,7 +39,7 @@ const RawFindingSchema = z.object({
   /** For a kept scanner finding: the `ref` the host gave it in the prompt. */
   ref: z.string().optional(),
 });
-const OutputSchema = z.object({ findings: z.array(RawFindingSchema) });
+const OutputSchema = z.object({ findings: z.array(RawSecurityFindingSchema) });
 const OUTPUT_JSON_SCHEMA = z.toJSONSchema(OutputSchema) as Record<string, unknown>;
 
 export type SecurityReviewDeps = {
@@ -111,25 +111,14 @@ function priorSection(prior: SecurityReviewContext): string[] {
   return lines;
 }
 
-function renderPrompt(
-  spec: SpecDoc,
-  plan: Plan,
+/** The scanner results and earlier-findings sections of the security prompt (shared with the combined review). */
+export function renderSecurityInputs(
   scanner: Array<ScannerFinding & { ref: string }>,
   unavailable: string[],
-  diff: string,
   prior: SecurityReviewContext,
-): string {
-  const tasks = plan.tasks.map((t) => `- ${t.id} [${t.area}] ${t.title}`).join('\n');
+): string[] {
   const { shown, note } = scannerForPrompt(scanner);
   return [
-    `# Spec: ${spec.title}`,
-    '',
-    spec.summary,
-    '',
-    '## Tasks',
-    '',
-    tasks,
-    '',
     '## Scanner findings',
     '',
     unavailable.length ? `Scanners that did not run: ${unavailable.join(', ')}.` : 'All scanners ran.',
@@ -139,12 +128,67 @@ function renderPrompt(
     '',
     ...(note ? [note, ''] : []),
     ...priorSection(prior),
+  ];
+}
+
+function renderPrompt(
+  spec: SpecDoc,
+  plan: Plan,
+  scanner: Array<ScannerFinding & { ref: string }>,
+  unavailable: string[],
+  diff: string,
+  prior: SecurityReviewContext,
+): string {
+  const tasks = plan.tasks.map((t) => `- ${t.id} [${t.area}] ${t.title}`).join('\n');
+  return [
+    `# Spec: ${spec.title}`,
+    '',
+    spec.summary,
+    '',
+    '## Tasks',
+    '',
+    tasks,
+    '',
+    ...renderSecurityInputs(scanner, unavailable, prior),
     '## Diff of this round',
     '',
     'The full code is readable in `/workspace`; the diff below may be trimmed.',
     '',
     fenceDiff(diff),
   ].join('\n');
+}
+
+/** Host-computed ids and severities: scanner findings are matched by ref, the rest are review findings. */
+export function toSecurityFindings(
+  raw: z.infer<typeof RawSecurityFindingSchema>[],
+  byRef: Map<string, ScannerFinding & { ref: string }>,
+  prior: SecurityReviewContext,
+): SecurityFinding[] {
+  const baselineRefs = new Set(prior.baselineRefs ?? []);
+  // Deduped by id, keeping the most severe finding on a collision (first-seen order is kept).
+  const byId = new Map<string, SecurityFinding>();
+  for (const { ref, ...f } of raw) {
+    // Ids never come from the model: a scanner finding's id derives from the host's ref (and its
+    // tool/file from the scanner record); a missing or unknown ref makes it a review finding.
+    const hit = f.source === 'scanner' && ref !== undefined ? byRef.get(ref) : undefined;
+    let finding: SecurityFinding;
+    if (hit) {
+      finding = {
+        id: scannerFindingId(hit.ref), ...f, source: 'scanner', tool: hit.tool, file: hit.file,
+        preexisting: baselineRefs.has(hit.ref),
+      };
+      // The scanner's rating is a floor: the model may raise it, never lower it.
+      if (SEVERITY_RANK[hit.severity] < SEVERITY_RANK[finding.severity]) finding.severity = hit.severity;
+      if (finding.line === undefined && hit.line !== undefined) finding.line = hit.line;
+    } else {
+      const { tool: _tool, ...rest } = f;
+      const review = { ...rest, source: 'review' as const };
+      finding = { id: securityFindingId(review), ...review, preexisting: false };
+    }
+    const prev = byId.get(finding.id);
+    if (!prev || SEVERITY_RANK[finding.severity] < SEVERITY_RANK[prev.severity]) byId.set(finding.id, finding);
+  }
+  return [...byId.values()];
 }
 
 /** Runs scanners, then a read-only security-review agent over scanner output plus the round diff. */
@@ -174,31 +218,6 @@ export async function runSecurityReview(
     budgetUsd: remainingUsd(ctx.state),
   };
   const res = await run(ctx, req);
-  const out = OutputSchema.parse(res.output);
-  const baselineRefs = new Set(prior.baselineRefs ?? []);
-  // Deduped by id, keeping the most severe finding on a collision (first-seen order is kept).
-  const byId = new Map<string, SecurityFinding>();
-  for (const { ref, ...f } of out.findings) {
-    // Ids never come from the model: a scanner finding's id derives from the host's ref (and its
-    // tool/file from the scanner record); a missing or unknown ref makes it a review finding.
-    const hit = f.source === 'scanner' && ref !== undefined ? byRef.get(ref) : undefined;
-    let finding: SecurityFinding;
-    if (hit) {
-      finding = {
-        id: scannerFindingId(hit.ref), ...f, source: 'scanner', tool: hit.tool, file: hit.file,
-        preexisting: baselineRefs.has(hit.ref),
-      };
-      // The scanner's rating is a floor: the model may raise it, never lower it.
-      if (SEVERITY_RANK[hit.severity] < SEVERITY_RANK[finding.severity]) finding.severity = hit.severity;
-      if (finding.line === undefined && hit.line !== undefined) finding.line = hit.line;
-    } else {
-      const { tool: _tool, ...rest } = f;
-      const review = { ...rest, source: 'review' as const };
-      finding = { id: securityFindingId(review), ...review, preexisting: false };
-    }
-    const prev = byId.get(finding.id);
-    if (!prev || SEVERITY_RANK[finding.severity] < SEVERITY_RANK[prev.severity]) byId.set(finding.id, finding);
-  }
-  const findings = [...byId.values()];
+  const findings = toSecurityFindings(OutputSchema.parse(res.output).findings, byRef, prior);
   return { findings, unavailable, state: res.state };
 }

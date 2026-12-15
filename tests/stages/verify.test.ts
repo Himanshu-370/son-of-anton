@@ -61,13 +61,14 @@ function fakeDeps(
   calls: Calls = [],
 ): VerifyDeps {
   return {
-    runCodeReview: async (c, _spec, _plan, baseSha) => {
+    runReviews: async (c, _spec, _plan, baseSha, _deps, prior) => {
       calls.push({ name: 'code', baseSha });
-      return { findings: opts.review ?? [], state: { ...c.state, spentUsd: c.state.spentUsd + 1 } };
-    },
-    runSecurityReview: async (c, _spec, _plan, baseSha, _deps, prior) => {
       calls.push(prior === undefined ? { name: 'security', baseSha } : { name: 'security', baseSha, prior });
-      return { findings: opts.security ?? [], unavailable: opts.unavailable ?? [], state: { ...c.state, spentUsd: c.state.spentUsd + 2 } };
+      return {
+        code: { findings: opts.review ?? [] },
+        security: { findings: opts.security ?? [], unavailable: opts.unavailable ?? [] },
+        state: { ...c.state, spentUsd: c.state.spentUsd + 3 },
+      };
     },
     headSha: async () => opts.head ?? 'f'.repeat(40),
     changedFiles: async () => opts.files ?? [],
@@ -101,12 +102,12 @@ describe('runVerify', () => {
     });
   });
 
-  it('announces the code review and then the security review, only when the checks pass', async () => {
+  it('announces the one review session, only when the checks pass', async () => {
     const seen: string[] = [];
     registerMilestoneSink(async (e) => { const m = e as { kind: string; agent?: string }; if (m.kind === 'agent-started') seen.push(m.agent!); });
     try {
       await runVerify(ctx, allPass(), spec, plan, fakeDeps());
-      expect(seen).toEqual(['code_reviewer', 'security_reviewer']);
+      expect(seen).toEqual(['code_reviewer']);
       seen.length = 0;
       await runVerify(ctx, kit({ results: [pass('AC-1'), fail('AC-2')], runOk: true, failureReport: '' }), spec, plan, fakeDeps());
       expect(seen).toEqual([]);
