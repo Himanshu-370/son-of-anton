@@ -16,6 +16,7 @@ import { submitRetro } from '../retro/run.js';
 import type { SecurityFinding } from '../security/review.js';
 import { acceptRisk } from '../security/risks.js';
 import { PlanSchema, type Plan } from '../stages/plan.js';
+import { CONFLICTS_FILE } from '../stages/conflicts.js';
 import { failuresPath, type FailureItem } from '../stages/qa.js';
 import { readApprovedSpec } from '../core/spec-doc.js';
 import { failureReportPath } from '../stages/verify.js';
@@ -89,6 +90,8 @@ export async function rejectJob(target: ActionTarget, notes: string, d: JobActio
     apply: async (job) => {
       const n = (await fsp.readdir(job.jobDir)).filter((f) => /^notes-round-\d+\.md$/.test(f)).length + 1;
       await writeFileAtomic(join(job.jobDir, `notes-round-${n}.md`), `${notes}\n`);
+      // Each reject starts clean: the list shows only what the latest notes could not change.
+      await fsp.rm(join(job.jobDir, CONFLICTS_FILE), { force: true });
       await writeFileAtomic(
         failureReportPath(job.jobDir),
         `### Rejected at final review\n\nThe reviewer rejected the delivery. Address these notes:\n\n${notes}\n`,

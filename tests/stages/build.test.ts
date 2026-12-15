@@ -143,6 +143,20 @@ describe('runBuild', () => {
     expect(state.stage).toBe('verify');
   });
 
+  it('a fix round for reject notes says the checks win and where to record a request a check forbids', async () => {
+    ctx.state = baseState({ round: 1, completedTasks: ['T1', 'T2', 'T3'] });
+    const f = fakes();
+    await runBuild(ctx, spec, plan, '### Rejected at final review\n\nMake the background green.\n', f.deps);
+    const p = f.reqs[0]!.prompt;
+    expect(p).toContain('The acceptance checks are the contract and always win.');
+    expect(p).toContain(`/workspace/.anton/jobs/${ctx.state.jobId}/conflicts.md`);
+    // An ordinary verification failure gets no such section.
+    ctx.state = baseState({ round: 2, completedTasks: ['T1', 'T2', 'T3'] });
+    const g = fakes();
+    await runBuild(ctx, spec, plan, '### AC-1 — failing', g.deps);
+    expect(g.reqs[0]!.prompt).not.toContain('conflicts.md');
+  });
+
   it('build resumes fix mode from evidence/failure-report.md when all tasks are done and no report is passed', async () => {
     ctx.state = baseState({ round: 2, completedTasks: ['T1', 'T2', 'T3'] });
     await mkdir(join(ctx.jobDir, 'evidence'), { recursive: true });

@@ -10,6 +10,7 @@ import { resolveModel } from '../core/model-settings.js';
 import { commitAll as defaultCommitAll } from '../core/git.js';
 import { saveState, transition, type JobState } from '../core/state.js';
 import { trimOutput } from '../core/trim.js';
+import { CONFLICTS_FILE } from './conflicts.js';
 import { orderTasks, readHandoffs } from './handoffs.js';
 import { loadPrompt } from './prompts.js';
 import type { Plan } from './plan.js';
@@ -114,6 +115,13 @@ function fixPrompt(
     `Full failure report: /workspace/.anton/jobs/${ctx.state.jobId}/evidence/failure-report.md (read it with your tools if you need check details)`,
     '',
     "Run the failing checks' tests and the full test command before finishing.",
+    ...(/\bNOTES-\d+\b|Rejected at final review/.test(failureText) ? [
+      '',
+      '### Reviewer notes and the acceptance checks',
+      '',
+      'The acceptance checks are the contract and always win. Do everything in the reviewer notes that the checks allow.',
+      `If a note asks for something an acceptance check forbids (for example a colour, text or behaviour the check fixes), keep the check passing and do not skip the note silently: append one line to /workspace/.anton/jobs/${ctx.state.jobId}/${CONFLICTS_FILE} in the form "- <what was asked>: blocked by AC-<n> (<what that check requires>)".`,
+    ] : []),
   ].join('\n');
 }
 
