@@ -40,6 +40,7 @@ let home: string;
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'anton-cli-'));
   process.env.ANTON_HOME = home;
+  await writeFile(join(home, 'config.yaml'), 'retro: { enabled: true }\n');
 });
 
 async function project(name: string, over: Partial<JobState> = {}): Promise<{ repo: string; dir: string }> {
